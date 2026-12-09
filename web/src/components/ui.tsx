@@ -64,7 +64,7 @@ export function Stat({
 }: {
   label: string
   value: string
-  note?: string
+  note?: ReactNode
   noteGood?: boolean
   meter?: number
 }) {

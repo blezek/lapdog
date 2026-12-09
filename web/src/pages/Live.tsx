@@ -17,7 +17,7 @@ import { Card, ErrorNote, Loading, Stat } from '../components/ui'
  * what is happening this instant. Getting that asymmetry backwards would defeat
  * the point of the page.
  */
-export function Live() {
+export function Live({ backendUnavailable }: { backendUnavailable: boolean }) {
   const query = useQuery({
     queryKey: ['live'],
     queryFn: api.live,
@@ -48,7 +48,12 @@ export function Live() {
       ) : !query.data || !config.data ? (
         <Loading />
       ) : (
-        <LiveBody res={query.data} now={now} units={config.data.units} />
+        <LiveBody
+          res={query.data}
+          now={now}
+          units={config.data.units}
+          unavailable={backendUnavailable || query.isError}
+        />
       )}
     </>
   )
@@ -77,12 +82,22 @@ function useNow(periodMs: number): number {
   return now
 }
 
-function LiveBody({ res, now, units }: { res: LiveResponse; now: number; units: Config['units'] }) {
+function LiveBody({
+  res,
+  now,
+  units,
+  unavailable,
+}: {
+  res: LiveResponse
+  now: number
+  units: Config['units']
+  unavailable: boolean
+}) {
   const view = viewFor(res, now)
 
   if (view === 'unsupported') return <Unsupported platform={res.platform} />
   if (view === 'idle') return <Idle res={res} />
-  return <LiveBands res={res} now={now} live={view === 'live'} units={units} />
+  return <LiveBands res={res} now={now} live={view === 'live' && !unavailable} units={units} />
 }
 
 /**

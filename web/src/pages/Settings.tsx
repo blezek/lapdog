@@ -59,7 +59,7 @@ export function captureReindexMessage(status: CaptureReindexStatus): string | nu
  * else alone, so two people editing different settings cannot clobber each other
  * and a field the interface does not know about is never zeroed.
  */
-export function Settings() {
+export function Settings({ backendUnavailable }: { backendUnavailable: boolean }) {
   const qc = useQueryClient()
   const config = useQuery({ queryKey: ['settings'], queryFn: api.settings })
   const status = useQuery({ queryKey: ['status'], queryFn: api.status })
@@ -277,11 +277,6 @@ export function Settings() {
                 {captureReindexMessage(captureReindex.data)}
               </span>
             )}
-            {captureReindex.data?.failures?.map((failure) => (
-              <span className="setting-hint mono" key={failure.file}>
-                {failure.file}: {failure.error}
-              </span>
-            ))}
           </div>
           <div className="setting-control">
             <button
@@ -466,7 +461,7 @@ export function Settings() {
             </span>
           </div>
           <div className="setting-control">
-            {status.data ? (status.data.connected ? 'Connected' : 'Not connected') : 'Unknown'}
+            {!backendUnavailable && status.data ? (status.data.connected ? 'Connected' : 'Not connected') : 'Unknown'}
           </div>
         </div>
 
@@ -557,13 +552,9 @@ export function Settings() {
 
         <div className="setting">
           <div className="setting-label">
-            Captures
+            Capture folder
             <span className="setting-hint mono">{status.data?.telemetry.capturesDir ?? '—'}</span>
-            <span className="setting-hint">
-              Copy this folder to replay real sessions elsewhere with lapdogctl ingest.
-            </span>
           </div>
-          <div className="setting-control">{config.data?.captureEnabled ? 'On' : 'Off'}</div>
         </div>
 
         <div className="setting">

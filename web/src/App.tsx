@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { api } from './api'
+import { api, type Status } from './api'
 import { applyTheme } from './theme'
 import { Icon } from './components/ui'
 import { Brand } from './components/Brand'
@@ -60,6 +60,23 @@ function LapDogApp() {
   const routeTo = (pathname: string) => ({ pathname, search: sharedSearch ? `?${sharedSearch}` : '' })
   // The theme preference lives in settings, so it is applied as soon as it loads.
   const config = useQuery({ queryKey: ['settings'], queryFn: api.settings })
+  const queryClient = useQueryClient()
+  const status = useQuery({
+    queryKey: ['status'],
+    queryFn: api.status,
+    refetchInterval: (query) => query.state.status === 'error' ? 5000 : 2000,
+    retry: false,
+    networkMode: 'always',
+  })
+  const backendUnavailable = status.isError || status.errorUpdatedAt > status.dataUpdatedAt
+  useEffect(() => {
+    if (status.isSuccess && status.errorUpdatedAt > 0) {
+      void queryClient.invalidateQueries({
+        predicate: (query) => query.queryKey[0] !== 'status',
+      })
+    }
+  }, [queryClient, status.isSuccess, status.errorUpdatedAt])
+
   const update = useQuery({
     queryKey: ['update'],
     queryFn: api.update,
@@ -84,7 +101,7 @@ function LapDogApp() {
     }
   }, [location.search, update.data?.promptEligible, update.data?.availableRelease?.version])
 
-  const showSplash = config.isPending || !minimumSplashElapsed
+  const showSplash = !minimumSplashElapsed || (config.isPending && status.isPending && !backendUnavailable)
 
   return (
     <>
@@ -124,13 +141,20 @@ function LapDogApp() {
             Settings
           </NavLink>
 
-          <ConnectionStatus />
+          {!backendUnavailable && status.data && <ConnectionStatus status={status.data} />}
         </nav>
 
         <main className="main">
+          {backendUnavailable && (
+            <BackendWarning
+              lastContact={status.dataUpdatedAt}
+              retrying={status.isFetching}
+              onRetry={() => void status.refetch()}
+            />
+          )}
           <Routes>
             <Route path="/" element={<Navigate to={routeTo('/dashboard')} replace />} />
-            <Route path="/live" element={<Live />} />
+            <Route path="/live" element={<Live backendUnavailable={backendUnavailable} />} />
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/cars" element={<EntityPage dimension="car" />} />
             <Route path="/tracks" element={<EntityPage dimension="track" />} />
@@ -139,7 +163,7 @@ function LapDogApp() {
             <Route path="/laps" element={<Laps />} />
             <Route path="/top-10" element={<Top10 />} />
             <Route path="/export" element={<Export />} />
-            <Route path="/settings" element={<Settings />} />
+            <Route path="/settings" element={<Settings backendUnavailable={backendUnavailable} />} />
             <Route path="*" element={<Navigate to={routeTo('/dashboard')} replace />} />
           </Routes>
         </main>
@@ -161,17 +185,8 @@ function LapDogApp() {
  * The state is always stated in words as well as by the dot colour, since colour
  * alone must never carry meaning.
  */
-function ConnectionStatus() {
+function ConnectionStatus({ status }: { status: Status }) {
   const duration = useDuration()
-  const { data: status } = useQuery({
-    queryKey: ['status'],
-    queryFn: api.status,
-    // The collector's state changes on its own, so this is the one query that
-    // polls. Two seconds matches the tray's own refresh.
-    refetchInterval: 2000,
-  })
-
-  if (!status) return null
 
   const colour = status.paused
     ? 'var(--status-warning)'
@@ -193,6 +208,39 @@ function ConnectionStatus() {
           </>
         )}
       </span>
+    </div>
+  )
+}
+
+function BackendWarning({
+  lastContact,
+  retrying,
+  onRetry,
+}: {
+  lastContact: number
+  retrying: boolean
+  onRetry: () => void
+}) {
+  const [showRecovery, setShowRecovery] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShowRecovery(true), 30_000)
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  return (
+    <div className="backend-warning">
+      <div role="status">
+        <strong>Can’t reach the LapDog service. Retrying…</strong>
+        {lastContact > 0 && (
+          <div>Last contact at {new Date(lastContact).toLocaleTimeString()}.</div>
+        )}
+        {showRecovery && (
+          <div>Check whether LapDog is running in the Windows system tray. Reopen it if needed.</div>
+        )}
+      </div>
+      <button type="button" className="ghost-btn" disabled={retrying} onClick={onRetry}>
+        Retry now
+      </button>
     </div>
   )
 }

@@ -5,6 +5,7 @@
  * system. These were pinned to en-GB.
  */
 
+import type { Session } from './api'
 import {
   dateAndTime,
   dateCompact,
@@ -218,6 +219,19 @@ export function label(sessionType: string, eventContext: string): string {
       return sessionType === 'Practice' ? 'Race Practice' : base
     default:
       return base
+  }
+}
+
+/** Session mode drives the shared labels and colours in history views. */
+export function sessionMode(session: Pick<Session, 'eventContext' | 'subsessionId'>): 'Live' | 'AI' | 'Career Mode' | null {
+  switch (session.eventContext) {
+    case 'Career': return 'Career Mode'
+    case 'AI': return 'AI'
+    case 'OfficialRace':
+    case 'OfficialPractice':
+    case 'League':
+    case 'Hosted': return session.subsessionId > 0 ? 'Live' : null
+    default: return null
   }
 }
 

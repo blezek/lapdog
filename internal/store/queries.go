@@ -210,6 +210,91 @@ func (s *Store) ListSessions(f Filter) ([]Session, int, error) {
 	return out, total, nil
 }
 
+// RaceEventSessions identifies recorded sessions preceding a race in the same subsession.
+type RaceEventSessions struct {
+	PracticeID          int64 `json:"practiceId,omitempty"`
+	PracticeIncidents   *int  `json:"practiceIncidents,omitempty"`
+	QualifyingID        int64 `json:"qualifyingId,omitempty"`
+	QualifyingIncidents *int  `json:"qualifyingIncidents,omitempty"`
+}
+
+func (s *Store) RaceEventSessionLinks(sessions []Session) (map[int64]RaceEventSessions, error) {
+	var subsessionIDs []any
+	seen := make(map[int]bool)
+	for _, race := range sessions {
+		if race.SessionType == "Race" && race.SubsessionID > 0 && !seen[race.SubsessionID] {
+			subsessionIDs = append(subsessionIDs, race.SubsessionID)
+			seen[race.SubsessionID] = true
+		}
+	}
+
+	links := make(map[int64]RaceEventSessions)
+	if len(subsessionIDs) == 0 {
+		return links, nil
+	}
+
+	rows, err := s.reader.Query(`
+SELECT id, subsession_id, session_num, session_type, incidents
+FROM sessions
+WHERE subsession_id IN (`+placeholders(len(subsessionIDs))+`)
+  AND session_type IN ('Practice', 'Qualify')
+ORDER BY session_num DESC, id DESC`, subsessionIDs...)
+	if err != nil {
+		return nil, fmt.Errorf("store: find race event sessions: %w", err)
+	}
+	defer rows.Close()
+
+	type segment struct {
+		id          int64
+		subsession  int
+		number      int
+		sessionType string
+		incidents   int
+	}
+	bySubsession := make(map[int][]segment)
+	for rows.Next() {
+		var part segment
+		if err := rows.Scan(&part.id, &part.subsession, &part.number, &part.sessionType, &part.incidents); err != nil {
+			return nil, fmt.Errorf("store: scan race event session: %w", err)
+		}
+		bySubsession[part.subsession] = append(bySubsession[part.subsession], part)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: iterate race event sessions: %w", err)
+	}
+
+	for _, race := range sessions {
+		if race.SessionType != "Race" {
+			continue
+		}
+		var associated RaceEventSessions
+		for _, part := range bySubsession[race.SubsessionID] {
+			if part.number >= race.SessionNum {
+				continue
+			}
+			switch part.sessionType {
+			case "Practice":
+				if associated.PracticeID == 0 {
+					associated.PracticeID = part.id
+					associated.PracticeIncidents = &part.incidents
+				}
+			case "Qualify":
+				if associated.QualifyingID == 0 {
+					associated.QualifyingID = part.id
+					associated.QualifyingIncidents = &part.incidents
+				}
+			}
+			if associated.PracticeID != 0 && associated.QualifyingID != 0 {
+				break
+			}
+		}
+		if associated != (RaceEventSessions{}) {
+			links[race.ID] = associated
+		}
+	}
+	return links, nil
+}
+
 // SummaryRow is one group of aggregated session time.
 type SummaryRow struct {
 	Key            string  `json:"key"`
@@ -459,6 +544,7 @@ type Totals struct {
 	DrivingHours                    float64  `json:"drivingHours"`
 	Utilisation                     float64  `json:"utilisation"`
 	IncidentsPerHour                float64  `json:"incidentsPerHour"`
+	RaceIncidentsPerHour            *float64 `json:"raceIncidentsPerHour"`
 	AverageDrivingHoursPerActiveDay *float64 `json:"averageDrivingHoursPerActiveDay"`
 	LongestActiveDayStreak          int      `json:"longestActiveDayStreak"`
 	Sessions                        int      `json:"sessions"`
@@ -466,6 +552,7 @@ type Totals struct {
 	Laps                            int      `json:"laps"`
 	CleanLaps                       int      `json:"cleanLaps"`
 	Incidents                       int      `json:"incidents"`
+	RaceIncidents                   int      `json:"raceIncidents"`
 	UniqueCars                      int      `json:"uniqueCars"`
 	UniqueTracks                    int      `json:"uniqueTracks"`
 	UniqueCarTrackCombos            int      `json:"uniqueCarTrackCombos"`
@@ -478,6 +565,7 @@ func (s *Store) Totals(f Filter) (Totals, error) {
 	pred, args := f.where()
 
 	var t Totals
+	var raceDrivingHours float64
 	// COALESCE guards the empty set: SUM over no rows is NULL, not 0.
 	err := s.reader.QueryRow(`
 SELECT COALESCE(SUM(s.connected_seconds), 0) / 3600.0,
@@ -487,11 +575,13 @@ SELECT COALESCE(SUM(s.connected_seconds), 0) / 3600.0,
 	   COUNT(DISTINCT date(s.started_at, 'localtime')),
        COALESCE(SUM(s.laps_completed), 0),
        COALESCE(SUM(s.incidents), 0),
+       COALESCE(SUM(s.incidents) FILTER (WHERE s.session_type = 'Race'), 0),
+       COALESCE(SUM(s.driving_seconds) FILTER (WHERE s.session_type = 'Race'), 0) / 3600.0,
        COUNT(DISTINCT CASE WHEN s.session_type = 'Race' THEN s.car_id END),
        COUNT(DISTINCT CASE WHEN s.session_type = 'Race' THEN s.track_id END)
 FROM sessions s WHERE `+pred, args...,
 	).Scan(&t.ConnectedHours, &t.InCarHours, &t.DrivingHours, &t.Sessions, &t.ActiveDays,
-		&t.Laps, &t.Incidents, &t.UniqueCars, &t.UniqueTracks)
+		&t.Laps, &t.Incidents, &t.RaceIncidents, &raceDrivingHours, &t.UniqueCars, &t.UniqueTracks)
 	if err != nil {
 		return Totals{}, fmt.Errorf("store: totals: %w", err)
 	}
@@ -500,6 +590,10 @@ FROM sessions s WHERE `+pred, args...,
 	}
 	if t.DrivingHours > 0 {
 		t.IncidentsPerHour = float64(t.Incidents) / t.DrivingHours
+	}
+	if raceDrivingHours > 0 {
+		rate := float64(t.RaceIncidents) / raceDrivingHours
+		t.RaceIncidentsPerHour = &rate
 	}
 	if t.ActiveDays > 0 {
 		average := t.DrivingHours / float64(t.ActiveDays)

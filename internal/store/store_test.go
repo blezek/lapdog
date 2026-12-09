@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -596,6 +597,44 @@ func TestListSessionsFilters(t *testing.T) {
 	}
 }
 
+func TestRaceEventSessionLinks(t *testing.T) {
+	s := openTemp(t)
+	add := func(event, number int, kind string, incidents int) Session {
+		rec := Session{
+			SessionKey:   fmt.Sprintf("%d/%d", event, number),
+			SubsessionID: event, SessionNum: number, SessionType: kind,
+			StartedAt: "2026-11-20T14:00:00Z", ClassifySourceJSON: "{}", Incidents: incidents,
+		}
+		id, err := s.UpsertSession(&rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec.ID = id
+		return rec
+	}
+
+	add(100, 0, "Practice", 1)
+	practice := add(100, 1, "Practice", 4)
+	qualifying := add(100, 2, "Qualify", 0)
+	race := add(100, 3, "Race", 2)
+	add(100, 4, "Qualify", 8)
+	standalone := add(200, 3, "Race", 0)
+	add(0, 0, "Practice", 1)
+	offline := add(0, 3, "Race", 1)
+
+	got, err := s.RaceEventSessionLinks([]Session{race, standalone, offline})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := RaceEventSessions{
+		PracticeID: practice.ID, PracticeIncidents: intp(4),
+		QualifyingID: qualifying.ID, QualifyingIncidents: intp(0),
+	}
+	if !reflect.DeepEqual(got[race.ID], want) || len(got) != 1 {
+		t.Errorf("event links = %+v, want only race %d with %+v", got, race.ID, want)
+	}
+}
+
 // Total must count every match, not just the returned page.
 func TestListSessionsPaginationTotalIgnoresLimit(t *testing.T) {
 	s := openTemp(t)
@@ -782,6 +821,32 @@ func TestTotals(t *testing.T) {
 	if got.PassesMade != 3 || got.TimesPassed != 3 {
 		t.Errorf("passes=%d passed=%d, want 3 and 3 — attrition must be excluded",
 			got.PassesMade, got.TimesPassed)
+	}
+}
+
+func TestTotalsIncidentRatesUseMatchingSessionTypes(t *testing.T) {
+	s := openTemp(t)
+	seed(t, s)
+	got, err := s.Totals(Filter{ExcludeAI: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RaceIncidents != 10 || got.RaceIncidentsPerHour == nil ||
+		math.Abs(*got.RaceIncidentsPerHour-10*3600.0/6200) > 1e-9 {
+		t.Errorf("race totals = %d points, %v per hour, want 10 points over 6200 seconds",
+			got.RaceIncidents, got.RaceIncidentsPerHour)
+	}
+	if got.Incidents != 13 || math.Abs(got.IncidentsPerHour-13*3600.0/10050) > 1e-9 {
+		t.Errorf("all totals = %d points, %g per hour, want 13 points over 10050 seconds",
+			got.Incidents, got.IncidentsPerHour)
+	}
+
+	practice, err := s.Totals(Filter{SessionType: []string{"Practice"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if practice.RaceIncidents != 0 || practice.RaceIncidentsPerHour != nil {
+		t.Errorf("race totals for a practice-only filter = %+v, want zero points and no rate", practice)
 	}
 }
 
