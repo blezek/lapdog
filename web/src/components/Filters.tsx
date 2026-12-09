@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
-import { day, label } from '../format'
+import { contextLabel, day, label } from '../format'
 import { weekdayNames } from '../locale'
 import {
   canonicalFilterQuery,
@@ -88,7 +88,7 @@ export function Filters({
           allLabel="All contexts"
           param="context"
           selected={(state.eventContext ?? []).map(String)}
-          options={(facets?.eventContexts ?? []).map((value) => ({ value, label: value }))}
+          options={(facets?.eventContexts ?? []).map((value) => ({ value, label: contextLabel(value) }))}
           toggle={toggleIn}
           clear={() => update({ context: undefined })}
           open={openMenu === 'context'}
@@ -430,11 +430,11 @@ export function describeFilter(state: ReturnType<typeof useFilter>['state']): st
     if (state.sessionType.length === 1 && state.eventContext.length === 1) {
       parts.push(label(state.sessionType[0]!, state.eventContext[0]!))
     } else {
-      parts.push(`${state.sessionType.join(', ')} · ${state.eventContext.join(', ')}`)
+      parts.push(`${state.sessionType.join(', ')} · ${state.eventContext.map(contextLabel).join(', ')}`)
     }
   } else {
     if (state.sessionType?.length) parts.push(state.sessionType.join(', '))
-    if (state.eventContext?.length) parts.push(state.eventContext.join(', '))
+    if (state.eventContext?.length) parts.push(state.eventContext.map(contextLabel).join(', '))
   }
   if (state.carIds?.length) parts.push(`${state.carIds.length} car${state.carIds.length === 1 ? '' : 's'}`)
   if (state.trackIds?.length) parts.push(`${state.trackIds.length} track${state.trackIds.length === 1 ? '' : 's'}`)

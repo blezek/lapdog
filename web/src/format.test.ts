@@ -75,6 +75,14 @@ describe('volume', () => {
 })
 
 describe('category labels', () => {
+  it.each([
+    ['Practice/Career', 'Career Practice'],
+    ['Qualify/Career', 'Career Qualifying'],
+    ['Race/Career', 'Career Race'],
+  ])('labels %s in charts', (key, expected) => {
+    expect(labelForKey(key)).toBe(expected)
+  })
+
   it('keeps spectator visits distinct from races and offline tests', () => {
     for (const context of ['OfficialRace', 'Hosted', 'League', 'Offline']) {
       expect(labelForKey(`Spectator/${context}`)).toBe('Spectating / ghost driving')

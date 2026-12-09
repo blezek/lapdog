@@ -208,6 +208,8 @@ export function label(sessionType: string, eventContext: string): string {
       return `League ${base}`
     case 'AI':
       return `AI ${base}`
+    case 'Career':
+      return `Career ${base}`
     case 'Hosted':
       return `Hosted ${base}`
     case 'OfficialPractice':
@@ -217,6 +219,10 @@ export function label(sessionType: string, eventContext: string): string {
     default:
       return base
   }
+}
+
+export function contextLabel(context: string): string {
+  return context === 'Career' ? 'Career Mode' : context
 }
 
 /**

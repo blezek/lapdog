@@ -7,5 +7,7 @@
   "startWithWindows": true,
   "units": "metric",
   "theme": "system",
+  "durationFormat": "clock",
+  "showDurationSeconds": true,
   "debug": true
 }

@@ -19,8 +19,8 @@ to review driving time, laps, race results, incidents, position changes, and
 rating history.
 
 LapDog distinguishes public practice, race practice, qualifying, racing, time
-trials, offline testing, hosted sessions, leagues, and AI sessions. Replay
-playback is never counted as driving.
+trials, offline testing, hosted sessions, leagues, AI sessions, and Career Mode
+practice, qualifying, and races. Replay playback is never counted as driving.
 
 ## Install
 
@@ -78,6 +78,11 @@ track, car, or AI inclusion on one screen carries that selection to the other
 historical screens. More than one car or track can be selected. Use the
 **View** menu to save the current filter, reload a saved view, rename it, or
 delete it.
+
+Choose **Career Mode** in the context filter to see career sessions.
+**Exclude AI** hides both standalone AI and Career Mode sessions. To recover
+Career Mode classifications from older captures, run
+`lapdogctl reclassify <lapdog.db> <captures-dir>` with LapDog closed.
 
 ### Dashboard
 
