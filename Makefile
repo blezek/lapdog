@@ -102,7 +102,6 @@ help:
 	@echo "dataset     generate the synthetic capture files (~250 MB, gitignored)"
 	@echo "dataset-db  replay those captures into $(DEV_DB)"
 	@echo "ingest      replay existing captures from $(CAPTURES) into $(DEV_DB)"
-	@echo "brake-it    import free-road Garage61 brake scenarios into $(BRAKE_IT_DB)"
 	@echo "release     build, then Authenticode-sign and write SHA256SUMS"
 	@echo "release-snapshot  local GoReleaser release without publishing"
 	@echo "goreleaser-check  validate .goreleaser.yaml"
