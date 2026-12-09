@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 
 import { api, type Config, type Lap, type PositionEvent, type Session } from '../api'
@@ -12,14 +13,19 @@ import {
   lapTime,
   num,
   position,
+  sessionMode,
   volume,
 } from '../format'
 import { useDuration } from '../duration'
 import { useFilter } from '../useFilter'
-import { useTheme, type Theme } from '../theme'
-import { Chart, baseGrid, axisStyle, valueAxisStyle, tooltipStyle } from '../components/Chart'
-import { Card, Empty, ErrorNote, Icon, Legend, Loading, Stat } from '../components/ui'
+import { FuelChart, LapReview, PositionChart, SessionComparison } from './SessionCharts'
+import { Card, Empty, ErrorNote, Icon, Loading, Stat } from '../components/ui'
 import { Filters } from '../components/Filters'
+
+function sessionTitle(session: Session, mode: ReturnType<typeof sessionMode>): string {
+  const context = mode === 'AI' || mode === 'Career Mode' ? '' : session.eventContext
+  return label(session.sessionType, context)
+}
 
 /**
  * Sessions is the explorer: facets narrow the set, the middle column lists what
@@ -29,6 +35,18 @@ export function Sessions() {
   const duration = useDuration()
   const { filter, state, toggleIn } = useFilter()
   const [selected, setSelected] = useState<number | null>(null)
+  const [params, setParams] = useSearchParams()
+  const linkedId = Number(params.get('session'))
+  const linked = Number.isSafeInteger(linkedId) && linkedId > 0 ? linkedId : null
+
+  const selectSession = (id: number) => {
+    setSelected(id)
+    if (linked != null && linked !== id) {
+      const next = new URLSearchParams(params)
+      next.delete('session')
+      setParams(next)
+    }
+  }
 
   const list = useQuery({
     queryKey: ['sessions', filter],
@@ -39,7 +57,7 @@ export function Sessions() {
   const items = list.data?.items ?? []
   const total = list.data?.total ?? 0
   const selectedInList = selected != null && items.some((s) => s.id === selected)
-  const current = selectedInList ? selected : (items[0]?.id ?? null)
+  const current = linked ?? (selectedInList ? selected : (items[0]?.id ?? null))
 
   return (
     <>
@@ -122,32 +140,42 @@ export function Sessions() {
           ) : items.length === 0 ? (
             <Empty>Nothing matches this filter.</Empty>
           ) : (
-            items.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={`session-row${current === s.id ? ' active' : ''}`}
-                onClick={() => setSelected(s.id)}
-              >
-                <div className="when">
-                  {/*
-                    The year is included here, unlike the dense tables elsewhere. This
-                    list spans whatever the filter covers — two years under "All time" —
-                    so a bare "Aug 4" is ambiguous between several sessions that are a
-                    year apart and look otherwise identical.
-                  */}
-                  {day(s.startedAt)} · {label(s.sessionType, s.eventContext)}
-                </div>
-                <div className="what">
-                  {s.trackName ?? 'Unknown track'} · {duration.seconds(s.drivingSeconds)} driving
-                  {s.lapsCompleted > 0 && ` · ${s.lapsCompleted} laps`}
-                </div>
-              </button>
-            ))
+            items.map((s) => {
+              const mode = sessionMode(s)
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`session-row${current === s.id ? ' active' : ''}`}
+                  data-session-mode={mode ?? undefined}
+                  onClick={() => selectSession(s.id)}
+                >
+                  <div className="when">
+                    {/*
+                      The year is included here, unlike the dense tables elsewhere. This
+                      list spans whatever the filter covers — two years under "All time" —
+                      so a bare "Aug 4" is ambiguous between several sessions that are a
+                      year apart and look otherwise identical.
+                    */}
+                    <span>{day(s.startedAt)} · {sessionTitle(s, mode)}</span>
+                    {mode && <span className="session-mode">{mode}</span>}
+                  </div>
+                  <div className="what">
+                    {s.trackName ?? 'Unknown track'} · {duration.seconds(s.drivingSeconds)} driving
+                    {s.lapsCompleted > 0 && ` · ${s.lapsCompleted} laps`}
+                  </div>
+                </button>
+              )
+            })
           )}
         </div>
 
-        <div>{list.isError ? null : list.isLoading ? <Loading /> : current == null ? <Empty>No session matches this filter.</Empty> : <Detail id={current} />}</div>
+        <div>
+          {current != null ? <Detail id={current} />
+            : list.isError ? null
+            : list.isLoading ? <Loading />
+            : <Empty>No session matches this filter.</Empty>}
+        </div>
       </div>
     </>
   )
@@ -157,7 +185,6 @@ export function Sessions() {
 
 function Detail({ id }: { id: number }) {
   const duration = useDuration()
-  const theme = useTheme()
   const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings })
   const units = settings.data?.units ?? 'metric'
   const session = useQuery({ queryKey: ['session', id], queryFn: () => api.session(id) })
@@ -165,6 +192,7 @@ function Detail({ id }: { id: number }) {
   const events = useQuery({
     queryKey: ['session-positions', id],
     queryFn: () => api.sessionPositions(id),
+    enabled: session.data?.sessionType === 'Race',
   })
 
   if (settings.isError) return <ErrorNote error={settings.error} />
@@ -173,12 +201,14 @@ function Detail({ id }: { id: number }) {
   if (session.isError) return <ErrorNote error={session.error} />
   if (!session.data) return null
   const s = session.data
+  const mode = sessionMode(s)
 
   return (
     <>
-      <div className="card" style={{ marginBottom: 14 }}>
+      <div className="card session-heading" data-session-mode={mode ?? undefined} style={{ marginBottom: 14 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-          <strong style={{ fontSize: 15 }}>{label(s.sessionType, s.eventContext)}</strong>
+          <strong style={{ fontSize: 15 }}>{sessionTitle(s, mode)}</strong>
+          {mode && <span className="session-mode">{mode}</span>}
           <span style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
             {s.trackName ?? 'Unknown track'}
             {s.trackConfig ? ` · ${s.trackConfig}` : ''} · {s.carName ?? 'Unknown car'}
@@ -186,12 +216,6 @@ function Detail({ id }: { id: number }) {
         </div>
         <div style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 3 }}>
           {dateTime(s.startedAt)}
-          {s.captureFile && (
-            <>
-              {' · capture '}
-              <span className="mono">{s.captureFile}</span>
-            </>
-          )}
         </div>
       </div>
 
@@ -216,24 +240,27 @@ function Detail({ id }: { id: number }) {
         </div>
 
         <Card
-          title="Lap times"
+          title="Lap times and incident points"
           table={laps.data ? <LapTable laps={laps.data} bestLap={s.bestLapTimeS} units={units} /> : undefined}
         >
-          {laps.isError ? (
+          {laps.isError && !laps.data ? (
             <ErrorNote error={laps.error} />
-          ) : laps.isLoading ? (
-            <Loading />
-          ) : (laps.data?.length ?? 0) === 0 ? (
-            <Empty>No completed laps in this session.</Empty>
-          ) : !laps.data?.some((lap) => lap.lapTimeS != null && lap.lapTimeS > 0) ? (
-            <Empty>This session has completed laps, but none has a recorded lap time. Use Table to inspect them.</Empty>
+          ) : laps.data ? (
+            <LapReview laps={laps.data} incidents={s.incidents} />
           ) : (
-            <LapChart laps={laps.data!} theme={theme} />
+            <Loading />
           )}
         </Card>
 
+        {laps.data && (
+          <Card title="Fuel use by lap" table={<LapTable laps={laps.data} bestLap={s.bestLapTimeS} units={units} />}>
+            <FuelChart laps={laps.data} units={units} />
+          </Card>
+        )}
+
         {s.sessionType === 'Race' && (
           <Card title="Position changes" table={events.data ? <EventTable events={events.data} /> : undefined}>
+            <PositionChart laps={laps.data} events={events.data} />
             {events.isError ? (
               <ErrorNote error={events.error} />
             ) : events.isLoading ? (
@@ -245,6 +272,7 @@ function Detail({ id }: { id: number }) {
             )}
           </Card>
         )}
+        <SessionComparison session={s} laps={laps.data} />
       </div>
     </>
   )
@@ -289,90 +317,6 @@ function ResultRows({ session: s }: { session: Session }) {
         </tbody>
       </table>
     </div>
-  )
-}
-
-/**
- * LapChart plots lap times with the session best emphasised.
- *
- * One series is the point and the rest is context, so this is emphasis: the line
- * in the accent hue, the personal best marked, and pit laps de-emphasised rather
- * than given a competing colour.
- */
-function LapChart({ laps, theme }: { laps: Lap[]; theme: Theme }) {
-  const option = useMemo(() => {
-    const timed = laps.filter((l) => l.lapTimeS != null && l.lapTimeS > 0)
-    const best = timed.length > 0 ? Math.min(...timed.map((l) => l.lapTimeS!)) : null
-
-    return {
-      grid: baseGrid,
-      tooltip: {
-        trigger: 'axis',
-        ...tooltipStyle(theme.surface, theme.textPrimary, theme.line),
-        formatter: (ps: { dataIndex: number }[]) => {
-          const l = timed[ps[0]?.dataIndex ?? 0]
-          if (!l) return ''
-          return [
-            `Lap ${l.lapNumber}`,
-            `<strong>${lapTime(l.lapTimeS)}</strong>`,
-            l.deltaToBestS != null ? `Δ best ${delta(l.deltaToBestS)}` : '',
-            l.isPitLap ? 'Pit lap' : '',
-            l.incidentsOnLap > 0 ? `${l.incidentsOnLap} incident points` : '',
-          ]
-            .filter(Boolean)
-            .join('<br/>')
-        },
-      },
-      xAxis: {
-        type: 'category',
-        data: timed.map((l) => l.lapNumber),
-        name: 'lap',
-        nameTextStyle: { color: theme.textMuted, fontSize: 10 },
-        ...axisStyle(theme.textMuted, theme.baseline),
-      },
-      yAxis: {
-        type: 'value',
-        scale: true,
-        ...valueAxisStyle(theme.textMuted, theme.line),
-        axisLabel: { color: theme.textMuted, fontSize: 11, formatter: (v: number) => lapTime(v) },
-      },
-      series: [
-        {
-          type: 'line',
-          data: timed.map((l) => ({
-            value: l.lapTimeS,
-            // Pit laps are recessive rather than a second colour: they are the
-            // same measurement, just not comparable.
-            itemStyle: { color: l.isPitLap ? theme.deEmphasis : theme.accent },
-            symbolSize: l.isPitLap ? 5 : 7,
-          })),
-          lineStyle: { color: theme.accent, width: 2 },
-          smooth: false,
-          markLine: best == null ? undefined : {
-            silent: true,
-            symbol: 'none',
-            data: [{ yAxis: best, label: { formatter: `best ${lapTime(best)}`, fontSize: 10 } }],
-            lineStyle: { color: theme.deEmphasis, type: 'dashed', width: 1 },
-            label: { color: theme.textMuted },
-          },
-        },
-      ],
-    }
-  }, [laps, theme])
-
-  if (!laps.some((lap) => lap.lapTimeS != null && lap.lapTimeS > 0)) {
-    return <Empty>No timed laps to plot.</Empty>
-  }
-  return (
-    <>
-      <Chart option={option} ariaLabel="Lap times for this session" />
-      <Legend
-        items={[
-          { label: 'Timed lap', colour: theme.accent },
-          { label: 'Pit lap', colour: theme.deEmphasis },
-        ]}
-      />
-    </>
   )
 }
 

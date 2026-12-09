@@ -90,6 +90,7 @@ export interface Totals {
   drivingHours: number
   utilisation: number
   incidentsPerHour: number
+  raceIncidentsPerHour: number | null
   averageDrivingHoursPerActiveDay: number | null
   longestActiveDayStreak: number
   sessions: number
@@ -97,6 +98,7 @@ export interface Totals {
   laps: number
   cleanLaps: number
   incidents: number
+  raceIncidents: number
   uniqueCars: number
   uniqueTracks: number
   uniqueCarTrackCombos: number
@@ -407,6 +409,13 @@ export interface UpdateDownloadProgress {
   totalBytes: number | null
 }
 
+export interface RaceEventSessions {
+  practiceId?: number
+  practiceIncidents?: number
+  qualifyingId?: number
+  qualifyingIncidents?: number
+}
+
 export interface ListResponse<T> {
   items: T[]
   total: number
@@ -474,8 +483,8 @@ export class ApiError extends Error {
   }
 }
 
-async function get<T>(path: string): Promise<T> {
-  const res = await fetch(path, { headers: { Accept: 'application/json' } })
+async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(path, { headers: { Accept: 'application/json' }, signal })
   if (!res.ok) {
     // The server sends {"error": "..."} for every failure, so surface that rather
     // than a bare status code the user cannot act on.
@@ -509,7 +518,7 @@ async function mutate<T>(path: string, body: unknown): Promise<T> {
 }
 
 export const api = {
-  status: () => get<Status>('/api/status'),
+  status: () => get<Status>('/api/status', AbortSignal.timeout(3000)),
   live: () => get<LiveResponse>('/api/live'),
   facets: () => get<Facets>('/api/facets'),
   filterBounds: (f: Filter) => get<FilterBounds>(`/api/filter-bounds?${toQuery(f)}`),
@@ -545,7 +554,9 @@ export const api = {
 
   ratings: (f: Filter) => get<Ratings>(`/api/ratings?${toQuery(f)}`),
 
-  sessions: (f: Filter) => get<ListResponse<Session>>(`/api/sessions?${toQuery(f)}`),
+  sessions: (f: Filter, includeEventSessions = false) => get<ListResponse<Session> & {
+    eventSessions?: Record<number, RaceEventSessions>
+  }>(`/api/sessions?${toQuery(f, includeEventSessions ? { include_event_sessions: 'true' } : {})}`),
   session: (id: number) => get<Session>(`/api/sessions/${id}`),
   sessionLaps: (id: number) => get<Lap[]>(`/api/sessions/${id}/laps`),
   sessionPositions: (id: number) => get<PositionEvent[]>(`/api/sessions/${id}/positions`),

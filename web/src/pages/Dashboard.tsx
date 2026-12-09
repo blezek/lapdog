@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 
@@ -7,6 +7,8 @@ import {
   type ComboCell,
   type DailyRow,
   type RatingPoint,
+  type RaceEventSessions,
+  type Session,
   type SummaryRow,
   type Totals,
 } from '../api'
@@ -44,6 +46,37 @@ import { brakeApi } from '../brake-it/api'
 import { StackedByCategory } from '../components/StackedByCategory'
 import { isEmptyArray, keepPrevious, viewState } from '../query'
 import { calendarCellSize, calendarSpan } from '../calendarLayout'
+
+const incidentScopeKey = 'lapdog.dashboard.incidentScope'
+
+function IncidentRate({ totals }: { totals: Totals }) {
+  const [allSessions, setAllSessions] = useState(() => localStorage.getItem(incidentScopeKey) === 'all')
+  const rate = allSessions ? totals.incidentsPerHour : totals.raceIncidentsPerHour
+  const points = allSessions ? totals.incidents : totals.raceIncidents
+  return (
+    <Stat
+      label="Incident points / hour"
+      value={rate?.toFixed(2) ?? '—'}
+      note={
+        <>
+          <div>{num(points)} points total</div>
+          <select
+            className="control incident-scope"
+            aria-label="Incident points session types"
+            value={allSessions ? 'all' : 'races'}
+            onChange={(event) => {
+              setAllSessions(event.target.value === 'all')
+              localStorage.setItem(incidentScopeKey, event.target.value)
+            }}
+          >
+            <option value="races">Races only</option>
+            <option value="all">All session types</option>
+          </select>
+        </>
+      }
+    />
+  )
+}
 
 export function Dashboard() {
   const { filter } = useFilter()
@@ -120,11 +153,7 @@ export function Dashboard() {
               meter={totals.data.utilisation}
             />
             <Stat label="Laps" value={num(totals.data.laps)} />
-            <Stat
-              label="Incident points / hour"
-              value={totals.data.incidentsPerHour.toFixed(2)}
-              note={`${num(totals.data.incidents)} points total`}
-            />
+            <IncidentRate totals={totals.data} />
             <Stat
               label="Passes / passed"
               value={`${num(totals.data.passesMade)} / ${num(totals.data.timesPassed)}`}
@@ -203,7 +232,7 @@ export function Dashboard() {
       </div>
 
       <div className="grid" style={{ marginTop: 14 }}>
-        <GridToFinish />
+        <RecentRaceCharts />
       </div>
     </>
   )
@@ -1066,17 +1095,9 @@ function MonthTable({ rows }: { rows: SummaryRow[] }) {
 
 /* ------------------------------------------------------------ start to finish */
 
-/**
- * GridToFinish shows the first observed position after the race began and the finish.
- *
- * Before-and-after per item, so the form is a dumbbell in one hue at two shades —
- * not two series in different colours, which would imply they are unrelated
- * quantities. AI races are excluded because their results are not comparable.
- */
-function GridToFinish() {
+function RecentRaceCharts() {
   const { filter } = useFilter()
   const theme = useTheme()
-
   const races = useQuery({
     queryKey: ['races-grid', filter],
     queryFn: () =>
@@ -1085,18 +1106,39 @@ function GridToFinish() {
         sessionType: ['Race'],
         excludeAi: true,
         limit: 40,
-      }),
+      }, true),
     ...keepPrevious,
   })
 
-  const rows = useMemo(
-    () =>
-      (races.data?.items ?? [])
-        .filter((s) => (s.startingPosition ?? 0) > 0 && (s.finishPosition ?? 0) > 0)
-        .reverse(),
-    [races.data],
-  )
+  const rows = useMemo(() => [...(races.data?.items ?? [])].reverse(), [races.data?.items])
+  const classified = useMemo(() => (
+    rows.filter((race) => (race.startingPosition ?? 0) > 0 && (race.finishPosition ?? 0) > 0)
+  ), [rows])
+  const state = viewState(races)
 
+  return (
+    <>
+      <Card title="Start position to finish, latest 40 human races" table={<GridTable rows={classified} />}>
+        {state === 'error' ? <ErrorNote error={races.error} />
+          : state === 'loading' ? <Loading />
+          : classified.length === 0 ? <Empty>No races with a recorded start position and finish among the latest 40 human races in this range.</Empty>
+          : <GridToFinish rows={classified} theme={theme} />}
+      </Card>
+      <Card
+        title="Incident points by event, latest 40 human races"
+        table={rows.length ? <RaceIncidentTable rows={rows} events={races.data?.eventSessions} /> : undefined}
+      >
+        {state === 'error' ? <ErrorNote error={races.error} />
+          : state === 'loading' ? <Loading />
+          : rows.length === 0 ? <Empty>No human races in this range.</Empty>
+          : <RaceIncidentChart rows={rows} events={races.data?.eventSessions} theme={theme} />}
+      </Card>
+    </>
+  )
+}
+
+/** The hollow and filled endpoints mark the first observed position and the finish. */
+function GridToFinish({ rows, theme }: { rows: Session[]; theme: Theme }) {
   const option = useMemo(() => {
     const start = rows.map((s) => s.startingPosition!)
     const end = rows.map((s) => s.finishPosition!)
@@ -1186,32 +1228,124 @@ function GridToFinish() {
   }, [rows, theme])
 
   return (
-    <Card title="Start position to finish, latest 40 human races" table={<GridTable rows={rows} />}>
-      {viewState(races) === 'error' ? (
-        <ErrorNote error={races.error} />
-      ) : viewState(races) === 'loading' ? (
-        <Loading />
-      ) : rows.length === 0 ? (
-        <Empty>No races with a recorded start position and finish among the latest 40 human races in this range.</Empty>
-      ) : (
-        <>
-          <Chart
-            option={option}
-            className="chart"
-            ariaLabel="First observed position after the race began and finishing position for recent races"
-          />
-          <div className="legend">
-            <span><i className="position-key start" />Start position</span>
-            <span><i className="position-key finish" />Finish</span>
-          </div>
-          <p className="chart-explain">Start position is the first position observed after the race began; it may differ from the official grid.</p>
-        </>
-      )}
-    </Card>
+    <>
+      <Chart
+        option={option}
+        ariaLabel="First observed position after the race began and finishing position for recent races"
+      />
+      <div className="legend">
+        <span><i className="position-key start" />Start position</span>
+        <span><i className="position-key finish" />Finish</span>
+      </div>
+      <p className="chart-explain">Start position is the first position observed after the race began; it may differ from the official grid.</p>
+    </>
   )
 }
 
-function GridTable({ rows }: { rows: import('../api').Session[] }) {
+function raceIncidentPoints(race: Session, events?: Record<number, RaceEventSessions>) {
+  return [
+    events?.[race.id]?.practiceIncidents ?? null,
+    events?.[race.id]?.qualifyingIncidents ?? null,
+    race.incidents,
+  ] as const
+}
+
+const raceIncidentTypes = ['Practice', 'Qualifying', 'Race'] as const
+
+function RaceIncidentChart({ rows, events, theme }: {
+  rows: Session[]
+  events?: Record<number, RaceEventSessions>
+  theme: Theme
+}) {
+  const practiceColour = seriesColour(theme, 2)
+  const qualifyingColour = seriesColour(theme, 1)
+  const option = useMemo(() => {
+    const points = rows.map((race) => raceIncidentPoints(race, events))
+    const colours = [practiceColour, qualifyingColour, theme.accent]
+    return {
+      grid: { ...baseGrid, top: 24 },
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        renderMode: 'richText',
+        ...tooltipStyle(theme.surface, theme.textPrimary, theme.line),
+        formatter: (params: { dataIndex: number }[]) => {
+          const i = params[0]?.dataIndex ?? -1
+          const race = rows[i]
+          const values = points[i]
+          if (!race || !values) return ''
+          return [
+            race.trackName ?? 'Unknown track',
+            dateTime(race.startedAt),
+            ...raceIncidentTypes.map((type, index) => `${type}: ${values[index] == null ? 'No recorded session' : num(values[index])}`),
+          ].join('\n')
+        },
+      },
+      xAxis: {
+        type: 'category',
+        data: rows.map((race) => dayShort(race.startedAt)),
+        ...axisStyle(theme.textMuted, theme.baseline),
+      },
+      yAxis: {
+        type: 'value',
+        minInterval: 1,
+        name: 'points',
+        nameTextStyle: { color: theme.textMuted, fontSize: 10 },
+        ...valueAxisStyle(theme.textMuted, theme.line),
+      },
+      series: raceIncidentTypes.map((name, index) => ({
+        id: name,
+        name,
+        type: 'bar',
+        barMaxWidth: 14,
+        barMinHeight: 2,
+        data: points.map((values) => values[index]),
+        itemStyle: { color: colours[index] },
+      })),
+    }
+  }, [events, practiceColour, qualifyingColour, rows, theme])
+
+  return (
+    <>
+      <Chart option={option} ariaLabel="Practice, qualifying, and race incident points for recent human race events" />
+      <Legend items={[
+        { label: 'Practice', colour: practiceColour },
+        { label: 'Qualifying', colour: qualifyingColour },
+        { label: 'Race', colour: theme.accent },
+      ]} />
+      <p className="chart-explain">Each group uses totals from the recorded sessions in the same event.</p>
+    </>
+  )
+}
+
+function RaceIncidentTable({ rows, events }: { rows: Session[]; events?: Record<number, RaceEventSessions> }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th className="no-sort">Date</th>
+            <th className="no-sort">Track</th>
+            {raceIncidentTypes.map((type) => <th className="no-sort num" key={type}>{type}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {[...rows].reverse().map((race) => (
+            <tr key={race.id}>
+              <td>{dateTime(race.startedAt)}</td>
+              <td>{race.trackName ?? '—'}</td>
+              {raceIncidentPoints(race, events).map((points, index) => (
+                <td key={raceIncidentTypes[index]} className="num">{points == null ? '—' : num(points)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function GridTable({ rows }: { rows: Session[] }) {
   return (
     <div className="table-wrap">
       <table>

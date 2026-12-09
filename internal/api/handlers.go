@@ -202,8 +202,9 @@ func (s *Server) handleDaily(w http.ResponseWriter, r *http.Request) {
 // listResponse wraps a page of rows with the total match count, so the interface
 // can paginate and still say "86 sessions matched".
 type listResponse struct {
-	Items any `json:"items"`
-	Total int `json:"total"`
+	Items         any                               `json:"items"`
+	Total         int                               `json:"total"`
+	EventSessions map[int64]store.RaceEventSessions `json:"eventSessions,omitempty"`
 }
 
 func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
@@ -216,7 +217,15 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	s.writeJSON(w, listResponse{Items: rows, Total: total})
+	response := listResponse{Items: rows, Total: total}
+	if r.URL.Query().Get("include_event_sessions") == "true" {
+		response.EventSessions, err = s.st.RaceEventSessionLinks(rows)
+		if err != nil {
+			s.fail(w, http.StatusInternalServerError, err)
+			return
+		}
+	}
+	s.writeJSON(w, response)
 }
 
 func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {

@@ -802,6 +802,9 @@ func TestCaptureReindexReportsNoSavedCaptures(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400 with no captures; body=%s", rec.Code, rec.Body.String())
 	}
+	if strings.Contains(rec.Body.String(), config.CapturesDir(filepath.Dir(st.Path()))) {
+		t.Errorf("no-captures response exposed the capture directory: %s", rec.Body.String())
+	}
 }
 
 func TestCaptureReindexRunsInBackgroundAndReportsResult(t *testing.T) {

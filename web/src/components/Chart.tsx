@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import * as echarts from 'echarts/core'
-import { BarChart, LineChart, HeatmapChart, CustomChart } from 'echarts/charts'
+import { BarChart, LineChart, ScatterChart, HeatmapChart, CustomChart } from 'echarts/charts'
 import {
   GridComponent,
   TooltipComponent,
@@ -27,6 +27,7 @@ import { UniversalTransition } from 'echarts/features'
 echarts.use([
   BarChart,
   LineChart,
+  ScatterChart,
   HeatmapChart,
   CustomChart,
   GridComponent,

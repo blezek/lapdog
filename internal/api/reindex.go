@@ -41,7 +41,7 @@ func (s *Server) handleCaptureReindex(w http.ResponseWriter, r *http.Request) {
 		paths, err := reindex.Discover(captureDir)
 		if err != nil {
 			if errors.Is(err, reindex.ErrNoCaptures) {
-				s.fail(w, http.StatusBadRequest, err)
+				s.fail(w, http.StatusBadRequest, reindex.ErrNoCaptures)
 			} else {
 				s.fail(w, http.StatusInternalServerError, err)
 			}
