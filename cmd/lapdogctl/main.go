@@ -27,7 +27,6 @@ Usage:
   lapdogctl ingest <captures-dir> <lapdog.db>   replay captures into a database
   lapdogctl inspect [flags] <file.lpd>          read a capture: session YAML, or frames
   lapdogctl summary <lapdog.db>                 print what a database contains
-  lapdogctl import-brake-catalog <json> <db>    import aggregate Brake-It scenarios
   lapdogctl reclassify <lapdog.db>              re-derive classification from stored provenance
   lapdogctl reclassify <lapdog.db> <captures-dir>   recover Career Mode classifications from saved captures
   lapdogctl serve <lapdog.db> [port]            serve the API and interface over a database
