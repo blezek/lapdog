@@ -29,6 +29,7 @@ Usage:
   lapdogctl summary <lapdog.db>                 print what a database contains
   lapdogctl import-brake-catalog <json> <db>    import aggregate Brake-It scenarios
   lapdogctl reclassify <lapdog.db>              re-derive classification from stored provenance
+  lapdogctl reclassify <lapdog.db> <captures-dir>   recover Career Mode classifications from saved captures
   lapdogctl serve <lapdog.db> [port]            serve the API and interface over a database
   lapdogctl version
 `
@@ -68,15 +69,20 @@ func run(cmd string, args []string) error {
 		return inspectCapture(args)
 
 	case "reclassify":
-		if len(args) != 1 {
-			return fmt.Errorf("reclassify takes a database path")
+		if len(args) < 1 || len(args) > 2 {
+			return fmt.Errorf("reclassify takes a database path and an optional captures directory")
 		}
 		s, err := store.Open(args[0])
 		if err != nil {
 			return err
 		}
 		defer s.Close()
-		n, err := s.Reclassify()
+		var n int
+		if len(args) == 2 {
+			n, err = s.ReclassifyFromCaptures(args[1])
+		} else {
+			n, err = s.Reclassify()
+		}
 		if err != nil {
 			return err
 		}

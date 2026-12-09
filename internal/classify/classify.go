@@ -40,6 +40,7 @@ const (
 	ContextOffline          EventContext = "Offline"
 	ContextTimeTrial        EventContext = "TimeTrial"
 	ContextAI               EventContext = "AI"
+	ContextCareer           EventContext = "Career"
 	ContextUnknown          EventContext = "Unknown"
 )
 
@@ -151,6 +152,13 @@ func context(info *sessionyaml.Info, st SessionType, aiCount int) EventContext {
 	if w.LeagueID != 0 {
 		return ContextLeague
 	}
+	// The Career practice capture identifies the roster by name.
+	if w.SubSessionID == 0 && w.Official == 0 && w.AIRosterName == "Career Roster" {
+		switch st {
+		case TypePractice, TypeQualify, TypeRace:
+			return ContextCareer
+		}
+	}
 	// AI is checked before Offline because an AI event is always offline, and
 	// "raced against AI" is the more specific fact.
 	if aiCount > 0 {
@@ -203,6 +211,8 @@ func Label(t SessionType, c EventContext) string {
 		return "League " + base
 	case ContextAI:
 		return "AI " + base
+	case ContextCareer:
+		return "Career " + base
 	case ContextHosted:
 		return "Hosted " + base
 	case ContextOfficialPractice:

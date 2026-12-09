@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api, type Config, type Lap, type PositionEvent, type Session } from '../api'
 import {
   causeLabel,
+  contextLabel,
   dateTime,
   day,
   delta,
@@ -82,7 +83,7 @@ export function Sessions() {
                     checked={state.eventContext?.includes(c) ?? false}
                     onChange={() => toggleIn('context', c)}
                   />
-                  {c}
+                  {contextLabel(c)}
                 </label>
               ))}
             </div>

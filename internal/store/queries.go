@@ -40,7 +40,7 @@ type Filter struct {
 	// Empty means every day.
 	Weekdays []int
 
-	// ExcludeAI drops event_context = 'AI'. AI results are not comparable to
+	// ExcludeAI drops standalone AI and Career Mode sessions. AI results are not comparable to
 	// human ones, so pace and pass metrics default to excluding them.
 	ExcludeAI bool
 
@@ -129,7 +129,7 @@ func (f Filter) where() (string, []any) {
 		}
 	}
 	if f.ExcludeAI {
-		conds = append(conds, "s.event_context <> 'AI'")
+		conds = append(conds, "s.event_context NOT IN ('AI', 'Career')")
 	}
 	if len(conds) == 0 {
 		return "1=1", nil

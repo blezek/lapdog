@@ -31,10 +31,11 @@ type Weekend struct {
 	Official     int `yaml:"Official" json:"Official"`
 	RaceWeek     int `yaml:"RaceWeek" json:"RaceWeek"`
 
-	EventType  string `yaml:"EventType" json:"EventType"`
-	Category   string `yaml:"Category" json:"Category"`
-	SimMode    string `yaml:"SimMode" json:"SimMode"`
-	TeamRacing int    `yaml:"TeamRacing" json:"TeamRacing"`
+	EventType    string `yaml:"EventType" json:"EventType"`
+	Category     string `yaml:"Category" json:"Category"`
+	SimMode      string `yaml:"SimMode" json:"SimMode"`
+	TeamRacing   int    `yaml:"TeamRacing" json:"TeamRacing"`
+	AIRosterName string `yaml:"AIRosterName" json:"AIRosterName,omitempty"`
 }
 
 // Sessions holds the SessionInfo section.
