@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 
@@ -42,10 +42,11 @@ import {
 } from '../components/Chart'
 import { Card, Empty, ErrorNote, Legend, Loading, Stat } from '../components/ui'
 import { Filters } from '../components/Filters'
-import { brakeApi } from '../brake-it/api'
 import { StackedByCategory } from '../components/StackedByCategory'
 import { isEmptyArray, keepPrevious, viewState } from '../query'
 import { calendarCellSize, calendarSpan } from '../calendarLayout'
+
+const Garage61Reminder = import.meta.env.DEV ? lazy(() => import('../brake-it/Garage61Reminder')) : null
 
 const incidentScopeKey = 'lapdog.dashboard.incidentScope'
 
@@ -115,12 +116,6 @@ export function Dashboard() {
     queryFn: () => api.combos(filter, 10),
     ...keepPrevious,
   })
-  const garageRefresh = useQuery({
-    queryKey: ['brake-it', 'garage61', 'refresh'],
-    queryFn: brakeApi.garageRefresh,
-    refetchInterval: 60 * 60 * 1000,
-  })
-
   return (
     <>
       <div className="page-head">
@@ -131,7 +126,7 @@ export function Dashboard() {
         the pit box and replay playback.
       </p>
 
-      {garageRefresh.data?.reminderDue && <div className="garage-reminder" role="status"><strong>{garageRefresh.data.dueCount} Garage61 combination{garageRefresh.data.dueCount === 1 ? '' : 's'} due for weekly review.</strong><Link to="/brake-it/garage61">Refresh scenarios or delay the reminder</Link></div>}
+      {Garage61Reminder && <Suspense fallback={null}><Garage61Reminder /></Suspense>}
 
       {allTimeTotals.isError && <ErrorNote error={allTimeTotals.error} />}
       {allTimeTotals.data && <AllTimeStats totals={allTimeTotals.data} />}
@@ -183,7 +178,7 @@ export function Dashboard() {
       <div className="grid" style={{ marginBottom: 14 }}>
         <Card
           title="Where the time goes: top car and track pairings"
-          actions={<Link to="/brake-it/garage61">Prepare a combination</Link>}
+          actions={import.meta.env.DEV && <Link to="/brake-it/garage61">Prepare a combination</Link>}
           table={<ComboTable cells={combos.data ?? []} />}
         >
           {viewState(combos, isEmptyArray) === 'error' ? (
@@ -874,7 +869,7 @@ function ComboTable({ cells }: { cells: ComboCell[] }) {
             <th className="no-sort">Car and track</th>
             <th className="no-sort num">Driving</th>
             <th className="no-sort">Split by category</th>
-            <th className="no-sort">Brake-It</th>
+            {import.meta.env.DEV && <th className="no-sort">Brake-It</th>}
           </tr>
         </thead>
         <tbody>
@@ -888,7 +883,7 @@ function ComboTable({ cells }: { cells: ComboCell[] }) {
                   .map((p) => `${labelForKey(p.category)} ${duration.hours(p.hours)}`)
                   .join(' · ')}
               </td>
-              <td>{e.parts.some((part) => /^(Race|Practice)\//.test(part.category)) && <Link to={`/brake-it/garage61?carPlatformId=${e.carPlatformId}&trackPlatformId=${e.trackPlatformId}`}>Prepare scenario</Link>}</td>
+              {import.meta.env.DEV && <td>{e.parts.some((part) => /^(Race|Practice)\//.test(part.category)) && <Link to={`/brake-it/garage61?carPlatformId=${e.carPlatformId}&trackPlatformId=${e.trackPlatformId}`}>Prepare scenario</Link>}</td>}
             </tr>
           ))}
         </tbody>
