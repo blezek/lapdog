@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
@@ -21,7 +21,10 @@ import { Laps } from './pages/Laps'
 import { Top10 } from './pages/Top10'
 import { Export } from './pages/Export'
 import { Settings } from './pages/Settings'
-import { BrakeItApp } from './brake-it/BrakeItApp'
+
+const BrakeItApp = import.meta.env.DEV
+  ? lazy(() => import('./brake-it/BrakeItApp').then(({ BrakeItApp }) => ({ default: BrakeItApp })))
+  : null
 
 /**
  * nav is the historical and live pages, with settings pinned to the bottom separately.
@@ -47,8 +50,12 @@ export function App() {
   const config = useQuery({ queryKey: ['settings'], queryFn: api.settings })
   return (
     <DurationProvider config={config.data}>
-      {location.pathname === '/brake-it' || location.pathname.startsWith('/brake-it/')
-        ? <BrakeItApp />
+      {BrakeItApp && (location.pathname === '/brake-it' || location.pathname.startsWith('/brake-it/'))
+        ? (
+          <Suspense fallback={<div className="brake-it brake-loading">Loading Brake-it…</div>}>
+            <BrakeItApp />
+          </Suspense>
+        )
         : <LapDogApp />}
     </DurationProvider>
   )

@@ -1,11 +1,10 @@
-//go:build diagnostic
+//go:build diagnostic || no_brake_catalog
 
 package store
 
 import "io/fs"
 
-// Diagnostic binaries must be observational: an ignored developer catalog in
-// the build tree must not be embedded and imported into the database under test.
+// Release and diagnostic binaries omit the local development catalog.
 type emptyBrakeCatalogFS struct{}
 
 func (emptyBrakeCatalogFS) ReadFile(string) ([]byte, error) {

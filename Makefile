@@ -155,12 +155,8 @@ ui: $(BUNDLE)
 # because the bundler always rewrites it: the asset names it references are
 # content-hashed, so it cannot be stale while the assets are current.
 #
-# The previous assets are removed here rather than by the bundler. Vite's
-# emptyOutDir would clear the whole directory including the tracked .gitkeep that
-# keeps //go:embed compiling, so it is off; clearing only the generated paths gets
-# the same freshness without deleting the placeholder.
+# Vite clears previous generated assets and preserves the embed placeholder.
 $(BUNDLE): $(UI_SRC)
-	rm -rf internal/web/dist/assets $(BUNDLE)
 	cd web && npm ci && npm run build
 	@test -d internal/web/dist/assets || { echo "ui: build produced no assets"; exit 1; }
 	@test -f internal/web/dist/.gitkeep || { echo "ui: build removed the embed placeholder"; exit 1; }
@@ -191,8 +187,8 @@ ui-dev:
 # is how a telemetry problem gets identified there, and requiring a Go toolchain to
 # obtain it puts the tool out of reach exactly when it is needed.
 build-windows: $(BUNDLE)
-	GOOS=windows GOARCH=amd64 go build -ldflags "-H windowsgui $(LDFLAGS)" -o $(EXE) ./cmd/lapdog
-	GOOS=windows GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(CTLEXE) ./cmd/lapdogctl
+	GOOS=windows GOARCH=amd64 go build -tags no_brake_catalog -ldflags "-H windowsgui $(LDFLAGS)" -o $(EXE) ./cmd/lapdog
+	GOOS=windows GOARCH=amd64 go build -tags no_brake_catalog -ldflags "$(LDFLAGS)" -o $(CTLEXE) ./cmd/lapdogctl
 
 # This is intentionally a console-subsystem executable: Command Prompt waits for
 # it, stdout/stderr are valid from process start, and an unhandled runtime crash
@@ -202,7 +198,7 @@ build-windows: $(BUNDLE)
 # automatic updater, keeping it from replacing the instrumented binary mid-test.
 # Symbols and paths remain present so a panic stack is useful.
 build-windows-diagnostic: $(BUNDLE)
-	go test -tags diagnostic ./internal/store -run '^TestDiagnosticBuildOmitsPackagedBrakeCatalog$$'
+	go test -tags diagnostic ./internal/store -run '^TestBuildOmitsPackagedBrakeCatalog$$'
 	GOOS=windows GOARCH=amd64 go build -tags diagnostic \
 	  -ldflags "-X $(MODULE)/internal/version.Version=dev -X $(MODULE)/internal/version.Revision=$(REVISION)" \
 	  -o $(DEBUG_EXE) ./cmd/lapdog
@@ -407,12 +403,18 @@ release-snapshot:
 # that merely had a PE header attached. Go records the real values in the binary,
 # so they are read back out of it.
 verify-embed: build-windows
+	go test -tags no_brake_catalog ./internal/store -run '^TestBuildOmitsPackagedBrakeCatalog$$'
 	@for f in $(EXE) $(CTLEXE); do \
 	  go version -m $$f | grep -q "GOOS=windows" || { \
 	    echo "verify-embed: $$f was not built for Windows:"; go version -m $$f | grep GOOS; exit 1; }; \
 	  go version -m $$f | grep -q "GOARCH=amd64" || { \
 	    echo "verify-embed: $$f is not amd64, the shipped target:"; go version -m $$f | grep GOARCH; exit 1; }; \
-	  for n in LapDog Brake-It mdi-racing-helmet; do \
+	  go version -m $$f | grep -q -- "-tags=no_brake_catalog" || { \
+	    echo "verify-embed: $$f was built without the release catalog exclusion"; exit 1; }; \
+	  if grep -qaE 'Prepare a combination|brake-it-kart|garage-reminder' $$f; then \
+	    echo "verify-embed: Brake-It frontend assets are present in $$f"; exit 1; \
+	  fi; \
+	  for n in LapDog mdi-racing-helmet; do \
 	    grep -qa "$$n" $$f || { echo "verify-embed: $$n is missing from $$f"; exit 1; }; \
 	  done; \
 	  echo "verify-embed: $$f is windows/amd64 with the interface and icons inside"; \

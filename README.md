@@ -120,8 +120,10 @@ can narrow the comparison before sorting.
 
 ### Brake-It
 
-Brake-It is a pedal-timing trainer inside LapDog at
-`http://127.0.0.1:47047/brake-it`. It provides a keyboard simulator and reads
+Brake-It is a pedal-timing trainer available through the development server.
+Run `make run` and `make ui-dev` in separate terminals, then open
+`http://localhost:5173/brake-it`. Release builds omit the trainer interface and
+the local Garage61 catalog. The trainer provides a keyboard simulator and reads
 racing pedals exposed through the browser Gamepad API. The Devices screen shows
 live raw axis values for any visible controller, detects pedals during guided
 calibration, and lets the driver choose an axis when automatic detection picks

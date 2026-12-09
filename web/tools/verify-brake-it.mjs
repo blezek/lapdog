@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 
 const OUT = process.argv[2] ?? '/tmp/lapdog-brake-it-shots'
-const BASE = process.env.LAPDOG_BASE ?? 'http://127.0.0.1:47047'
+const BASE = process.env.LAPDOG_BASE ?? 'http://localhost:5173'
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const PROFILE = '/tmp/chrome-lapdog-brake-it'
 const PORT = 9335

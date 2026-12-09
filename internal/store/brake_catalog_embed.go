@@ -1,4 +1,4 @@
-//go:build !diagnostic
+//go:build !diagnostic && !no_brake_catalog
 
 package store
 

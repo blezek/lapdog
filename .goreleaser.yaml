@@ -19,6 +19,7 @@ builds:
       - CGO_ENABLED=0
     flags:
       - -trimpath
+      - -tags=no_brake_catalog
     ldflags:
       - -s -w -H windowsgui -X github.com/blezek/lapdog/internal/version.Version={{ .Version }} -X github.com/blezek/lapdog/internal/version.Revision={{ .Commit }}
 
@@ -31,6 +32,7 @@ builds:
       - CGO_ENABLED=0
     flags:
       - -trimpath
+      - -tags=no_brake_catalog
     ldflags:
       - -s -w -X github.com/blezek/lapdog/internal/version.Version={{ .Version }} -X github.com/blezek/lapdog/internal/version.Revision={{ .Commit }}
 
