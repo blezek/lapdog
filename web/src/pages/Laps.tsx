@@ -1,3 +1,4 @@
+import { conditions } from '../weather'
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -81,6 +82,11 @@ export function Laps() {
         header: 'Pos',
         cell: (c) => position(c.getValue()),
         meta: { num: true },
+      }),
+      col.accessor((r) => conditions(r.weather, units === 'imperial'), {
+        id: 'weather',
+        header: 'Weather at finish',
+        cell: (c) => <div style={{ minWidth: 200, whiteSpace: 'normal', lineHeight: 1.45 }}>{c.getValue()}</div>,
       }),
     ],
     [units],

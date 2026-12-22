@@ -46,6 +46,8 @@ type Result struct {
 
 // Options controls observability of a reindex run.
 type Options struct {
+	// Rebuild clears recorded history after retaining sync identities.
+	Rebuild    bool
 	Logger     *slog.Logger
 	OnProgress func(Progress)
 }
@@ -82,11 +84,20 @@ func Run(ctx context.Context, paths []string, st *store.Store, opts Options) (Re
 	}
 	notify()
 
+	history, err := collector.NewReplayHistory(st)
+	if err != nil {
+		return result, err
+	}
+	if opts.Rebuild {
+		if err := st.ClearHistory(); err != nil {
+			return result, err
+		}
+	}
 	for i, path := range paths {
 		if err := ctx.Err(); err != nil {
 			return result, err
 		}
-		sessions, failure := replayOne(ctx, path, i, st, log)
+		sessions, failure := replayOne(ctx, path, i, st, log, history)
 		result.Processed++
 		if failure != nil {
 			result.Failed++
@@ -103,7 +114,7 @@ func Run(ctx context.Context, paths []string, st *store.Store, opts Options) (Re
 	return result, nil
 }
 
-func replayOne(ctx context.Context, path string, offset int, st *store.Store, log *slog.Logger) (int, error) {
+func replayOne(ctx context.Context, path string, offset int, st *store.Store, log *slog.Logger, history *collector.ReplayHistory) (int, error) {
 	src, err := source.NewReplay(path)
 	if err != nil {
 		return 0, err
@@ -118,6 +129,7 @@ func replayOne(ctx context.Context, path string, offset int, st *store.Store, lo
 		Interval:          time.Second,
 		MinSession:        0,
 		ReplayCaptureFile: filepath.Base(path),
+		ReplayHistory:     history,
 		StopOnError:       true,
 		Logger:            log,
 	})

@@ -51,7 +51,7 @@ SETUP    := $(DIST)/lapdog-$(VERSION)-setup.exe
 # The development dataset. Overridable so a real database can be inspected with the
 # same target: make run DEV_DB=~/.local/share/lapdog/lapdog.db
 DEV_DB   ?= .dataset.db
-DEV_PORT ?= 47047
+DEV_PORT ?= 47048
 
 # `make brake-it` writes aggregate Garage61 scenarios into the same SQLite file
 # served by `make run`. The JSON is a local, screened staging artifact under the
@@ -427,3 +427,9 @@ ci: lint test verify-embed
 
 clean:
 	rm -rf dist .dataset internal/web/dist/assets internal/web/dist/index.html
+
+# The browsing workload and its reports live in the companion server checkout.
+LAPDOG_SERVER_DIR ?= ../lapdog-server
+.PHONY: load-test-report
+load-test-report:
+	$(MAKE) -C "$(LAPDOG_SERVER_DIR)" load-test-report

@@ -125,6 +125,11 @@ func WriteFixtures(dir string) ([]string, error) {
 		// luck rather than on the fixture set.
 		w.IncidentRatePerHour = 18.0
 
+		// Guarantee a replay interval for the exclusion tests regardless of seed.
+		if fc.Name == "offline-test-drive" {
+			w.Sessions[0].ReplaySeconds = 15
+		}
+
 		if fc.flavour == FlavourAI {
 			w.EmitCarIsAI = fc.emitCarIsAI && !fc.forceNoAI
 		}

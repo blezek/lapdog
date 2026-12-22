@@ -25,8 +25,9 @@ type Lap struct {
 	Position      *int `json:"position"`
 	ClassPosition *int `json:"classPosition"`
 
-	RecordedAt string  `json:"recordedAt"`
-	UploadedAt *string `json:"uploadedAt"`
+	Weather    *Weather `json:"weather"`
+	RecordedAt string   `json:"recordedAt"`
+	UploadedAt *string  `json:"uploadedAt"`
 }
 
 const lapColumns = `
@@ -34,13 +35,13 @@ const lapColumns = `
 	lap_time_s, delta_to_best_s, fuel_used_l, fuel_level_end_l,
 	incidents_on_lap, is_pit_lap,
 	position, class_position,
-	recorded_at, uploaded_at`
+	recorded_at, uploaded_at, weather`
 
 // InsertLap records a completed lap.
 //
 // It is idempotent on (session_id, lap_number): a collector restart can
 // legitimately re-observe a lap it already wrote, and the first write wins.
-// Returning a duplicate-key error here would crash the poll loop for no benefit.
+// Reindexing can fill missing weather without changing the original lap.
 func (s *Store) InsertLap(rec *Lap) (int64, error) {
 	if rec == nil {
 		return 0, errors.New("store: InsertLap called with nil record")
@@ -57,20 +58,21 @@ INSERT INTO laps (
 	uuid, session_id, lap_number,
 	lap_time_s, delta_to_best_s, fuel_used_l, fuel_level_end_l,
 	incidents_on_lap, is_pit_lap,
-	position, class_position, recorded_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(session_id, lap_number) DO NOTHING`
+	position, class_position, recorded_at, weather
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(session_id, lap_number) DO UPDATE SET weather = excluded.weather
+WHERE laps.weather IS NULL AND excluded.weather IS NOT NULL`
 
 	if _, err := s.writer.Exec(q,
 		rec.UUID, rec.SessionID, rec.LapNumber,
 		rec.LapTimeS, rec.DeltaToBestS, rec.FuelUsedL, rec.FuelLevelEndL,
 		rec.IncidentsOnLap, rec.IsPitLap,
-		rec.Position, rec.ClassPosition, rec.RecordedAt,
+		rec.Position, rec.ClassPosition, rec.RecordedAt, rec.Weather,
 	); err != nil {
 		return 0, fmt.Errorf("store: insert lap %d of session %d: %w", rec.LapNumber, rec.SessionID, err)
 	}
 
-	// DO NOTHING means RETURNING yields no row, so the id is read back. This also
+	// An unchanged duplicate with RETURNING yields no row, so the id is read back. This also
 	// gives the pre-existing id when the insert was a no-op.
 	var id int64
 	if err := s.writer.QueryRow(
@@ -103,7 +105,7 @@ func (s *Store) LapsForSession(sessionID int64) ([]Lap, error) {
 			&r.LapTimeS, &r.DeltaToBestS, &r.FuelUsedL, &r.FuelLevelEndL,
 			&r.IncidentsOnLap, &r.IsPitLap,
 			&r.Position, &r.ClassPosition,
-			&r.RecordedAt, &r.UploadedAt,
+			&r.RecordedAt, &r.UploadedAt, &r.Weather,
 		); err != nil {
 			return nil, fmt.Errorf("store: scan lap: %w", err)
 		}

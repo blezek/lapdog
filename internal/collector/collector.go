@@ -40,6 +40,7 @@ type Options struct {
 	// ReplayCaptureFile identifies the saved capture being replayed. Live
 	// collection leaves it empty and sets the filename when it opens the writer.
 	ReplayCaptureFile string
+	ReplayHistory     *ReplayHistory
 	// StopOnError makes finite diagnostic replays return source and persistence
 	// errors instead of retrying forever as the live reader must.
 	StopOnError bool
@@ -130,6 +131,7 @@ type Collector struct {
 	captureDir        string
 	captureMaxBytes   int64
 	replayCaptureFile string
+	replayHistory     *ReplayHistory
 	stopOnError       bool
 
 	mu         sync.Mutex
@@ -191,6 +193,7 @@ func New(opts Options) (*Collector, error) {
 		captureDir:        opts.CaptureDir,
 		captureMaxBytes:   opts.CaptureMaxBytes,
 		replayCaptureFile: opts.ReplayCaptureFile,
+		replayHistory:     opts.ReplayHistory,
 		stopOnError:       opts.StopOnError,
 		interval:          opts.Interval,
 		minSession:        opts.MinSession,
@@ -420,6 +423,9 @@ func (c *Collector) handle(f source.Frame) error {
 	}
 	sample.T = f.T
 	c.seg.Acct.Add(sample)
+	if !sample.Replay {
+		observeWeather(&c.seg.weather, f.Row, c.seg.weatherModel)
+	}
 	c.recordLiveFrame(f, sample)
 
 	if c.capWriter != nil {
@@ -487,14 +493,6 @@ func (c *Collector) openSegment(f source.Frame, sessionNum int) error {
 	if c.replayCaptureFile != "" {
 		seg.SetCaptureFile(c.replayCaptureFile)
 	}
-	if existing, err := c.st.SessionByKey(seg.Key); err == nil {
-		if started, parseErr := time.Parse(time.RFC3339, existing.StartedAt); parseErr == nil && seg.StartedAt.After(started) {
-			seg.Resume(existing)
-		}
-	} else if !errors.Is(err, store.ErrNotFound) {
-		return fmt.Errorf("collector: inspect existing session %s: %w", seg.Key, err)
-	}
-
 	// Refuse the session outright if a required variable is absent, rather than
 	// recording data that would be wrong.
 	need := append([]string(nil), RequiredCoreVars...)
@@ -527,6 +525,27 @@ func (c *Collector) openSegment(f source.Frame, sessionNum int) error {
 		return nil
 	}
 
+	if c.replayHistory != nil {
+		if err := c.replayHistory.match(c.st, seg, c.replayCaptureFile); err != nil {
+			return err
+		}
+	}
+	if existing, err := c.st.SessionByKey(seg.Key); err == nil {
+		started, parseErr := time.Parse(time.RFC3339, existing.StartedAt)
+		// Only resume totals from captures already processed in this run.
+		resume := parseErr == nil && seg.StartedAt.After(started)
+		if c.replayHistory != nil {
+			resume = c.replayHistory.seen[seg.Key]
+		}
+		if resume {
+			seg.Resume(existing)
+		}
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("collector: inspect existing session %s: %w", seg.Key, err)
+	}
+	if c.replayHistory != nil {
+		c.replayHistory.seen[seg.Key] = true
+	}
 	c.mu.Lock()
 	c.status.MissingVars = nil
 	c.mu.Unlock()
@@ -569,6 +588,13 @@ func (c *Collector) observeLaps(f source.Frame) {
 	if err := c.flush(); err != nil {
 		c.log.Error("flush before lap insert failed", "err", err)
 		return
+	}
+	if replay, ok := f.Row.Bool("IsReplayPlaying"); ok && !replay {
+		var weather store.Weather
+		observeWeather(&weather, f.Row, "")
+		if weather != (store.Weather{}) {
+			lap.Weather = &weather
+		}
 	}
 	lap.SessionID = c.seg.StoreID
 	if _, err := c.st.InsertLap(lap); err != nil {
@@ -632,6 +658,9 @@ func (c *Collector) flush() error {
 		return nil
 	}
 	rec := c.seg.ToStore()
+	if c.replayHistory != nil {
+		rec.UUID = c.replayHistory.ids[rec.SessionKey]
+	}
 	id, err := c.st.UpsertSession(rec)
 	if err != nil {
 		return fmt.Errorf("collector: upsert session %s: %w", c.seg.Key, err)

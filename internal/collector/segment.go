@@ -45,6 +45,8 @@ type Segment struct {
 	carClassID   *int
 	carClassName *string
 
+	weather       store.Weather
+	weatherModel  string
 	lapsCompleted int
 	bestLapTimeS  *float64
 
@@ -93,6 +95,9 @@ func (g *Segment) Resume(existing *store.Session) {
 	if existing == nil {
 		return
 	}
+	if existing.Weather != nil {
+		g.weather = *existing.Weather
+	}
 	g.Acct.Connected = existing.ConnectedSeconds
 	g.Acct.InCar = existing.InCarSeconds
 	g.Acct.Driving = existing.DrivingSeconds
@@ -116,6 +121,9 @@ func (g *Segment) Resume(existing *store.Session) {
 func (g *Segment) ApplyInfo(info *sessionyaml.Info) {
 	if info == nil {
 		return
+	}
+	if model := info.WeekendInfo.TrackWeatherType; model != "" {
+		g.weatherModel = model
 	}
 	g.Class = classify.Classify(info, g.SessionNum)
 
@@ -257,6 +265,7 @@ func (g *Segment) Label() string {
 func (g *Segment) ToStore() *store.Session {
 	rec := &store.Session{
 		ID:           g.StoreID,
+		Weather:      g.weatherSnapshot(),
 		SessionKey:   g.Key,
 		SubsessionID: g.SubsessionID,
 		SessionNum:   g.SessionNum,

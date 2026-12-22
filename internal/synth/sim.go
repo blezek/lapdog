@@ -359,6 +359,9 @@ func simulateSession(sw *writer, w *Weekend, sessionIdx int) error {
 		if err := setBase(sw, w, s, sessionT); err != nil {
 			return err
 		}
+		if err := sw.rb.SetInt("PlayerCarMyIncidentCount", int32(incidents)); err != nil {
+			return err
+		}
 		if err := sw.rb.SetBool("IsReplayPlaying", true); err != nil {
 			return err
 		}

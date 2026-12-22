@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -44,8 +45,35 @@ func TestRunReindexesWithoutDuplicatesAndKeepsCaptureName(t *testing.T) {
 		t.Errorf("CaptureFile = %v, want %q", rows[0].CaptureFile, name)
 	}
 
+	// Simulate a pre-weather database with existing primary keys and lap times.
+	first := rows[0]
+	laps, err := st.LapsForSession(first.ID)
+	if err != nil || len(laps) == 0 {
+		t.Fatalf("fixture laps: %d, %v", len(laps), err)
+	}
+	if _, err := st.Writer().Exec("UPDATE sessions SET weather=NULL; UPDATE laps SET weather=NULL"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := Run(context.Background(), paths, st, Options{}); err != nil {
 		t.Fatal(err)
+	}
+	backfilled, err := st.SessionByID(first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if backfilled.Weather == nil || backfilled.Weather.Air == nil || !reflect.DeepEqual(first.Weather, backfilled.Weather) {
+		t.Fatalf("session weather not rebuilt: %+v", backfilled.Weather)
+	}
+	after, err := st.LapsForSession(first.ID)
+	if err != nil || len(after) != len(laps) || after[0].Weather == nil || after[0].Weather.Track == nil || !reflect.DeepEqual(laps, after) {
+		t.Fatalf("lap backfill changed lap identity or missed weather: %v", err)
+	}
+	if _, err := Run(context.Background(), paths, st, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	again, err := st.SessionByID(first.ID)
+	if err != nil || !reflect.DeepEqual(first.Weather, again.Weather) {
+		t.Fatalf("repeated reindex changed weather: %v", err)
 	}
 	_, total, err = st.ListSessions(store.Filter{Limit: 100})
 	if err != nil {

@@ -1,0 +1,2 @@
+ALTER TABLE sessions ADD COLUMN weather TEXT;
+ALTER TABLE laps ADD COLUMN weather TEXT;

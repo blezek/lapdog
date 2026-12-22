@@ -398,10 +398,34 @@ func TestIngestClassificationMatchesFixtures(t *testing.T) {
 func TestIngestExcludesReplayTime(t *testing.T) {
 	t.Parallel()
 	// offline-test-drive is long enough that its replay segment is material.
-	st := ingest(t, filepath.Join(fixtureDir(t), "offline-test-drive.lpd"), nil)
+	path := filepath.Join(fixtureDir(t), "offline-test-drive.lpd")
+	st := ingest(t, path, nil)
 	rows, _, _ := st.ListSessions(store.Filter{})
 	if len(rows) != 1 {
 		t.Fatalf("sessions = %d", len(rows))
+	}
+	src, err := source.NewReplay(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	live, replay := 0, 0
+	for {
+		frame, err := src.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if playing, _ := frame.Row.Bool("IsReplayPlaying"); playing {
+			replay++
+		} else {
+			live++
+		}
+	}
+	if replay == 0 || rows[0].Weather == nil || rows[0].Weather.Air == nil || rows[0].Weather.Air.Count != live {
+		t.Fatalf("weather must include exactly %d live samples, excluding %d replay frames", live, replay)
 	}
 	// The strong assertion lives in the accounting unit tests; here it is enough
 	// that a session with replay frames still records sane, ordered counters.

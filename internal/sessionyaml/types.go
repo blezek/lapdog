@@ -14,6 +14,7 @@ type Info struct {
 // Weekend holds the WeekendInfo section, which carries the identity and context
 // fields the classifier depends on.
 type Weekend struct {
+	TrackWeatherType      string `yaml:"TrackWeatherType" json:"-"`
 	TrackName             string `yaml:"TrackName" json:"TrackName"`
 	TrackID               int    `yaml:"TrackID" json:"TrackID"`
 	TrackDisplayName      string `yaml:"TrackDisplayName" json:"TrackDisplayName"`
