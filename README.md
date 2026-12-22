@@ -199,6 +199,38 @@ deletes all stored sessions, laps, and position events, then rebuilds them from
 captures that are still retained. History without a retained capture cannot be
 recovered.
 
+### Incremental desktop sync
+
+The first sync after upgrading sends completed summaries in batches of up to
+500 to establish per-session checkpoints. Later checks send only new or
+changed summaries, including corrections and weather recovered by reindexing.
+Each accepted batch is checkpointed for that server origin and driver. If a
+later batch fails, the next check resumes with outstanding changes.
+
+The server identifies each driver's history with a generation ID. After an
+unban or a fresh server database, disconnect and reconnect with Garage 61.
+The next automatic sync or **Sync now** resends all completed summaries
+still on this desktop. Reconnecting to the same history keeps checkpoints.
+The first generation received after an upgrade can cause a one-time full sync.
+
+An older backup can retain the same generation. After restoring one, choose
+**Sync → Force full sync**. Deleting a local session does not remove its server copy.
+
+### Session and lap weather
+
+The session heading shows the predominant sky and track conditions and
+average readings from non-replay samples. Temperature ranges show the
+minimum and maximum. Wind direction uses a circular average. Rain intensity,
+track wetness and permission to use rain tires are separate observations.
+Lap tables show the reading at the finish-line crossing. Missing readings
+stay unknown, including the SDK's unknown track wetness code.
+
+Re-indexing recovers weather from retained captures that contain the
+telemetry. Back up the database first. A rebuild retains matching session
+UUIDs for sync. With sync enabled, session weather and weather for the
+fastest clean lap travel with the existing summary. Update LapDog Server
+first because older servers reject unknown fields in uploads.
+
 ## Updates
 
 Release builds check the stable GitHub Releases channel after startup and then

@@ -20,6 +20,7 @@ import { Races } from './pages/Races'
 import { Laps } from './pages/Laps'
 import { Top10 } from './pages/Top10'
 import { Export } from './pages/Export'
+import { Sync } from './pages/Sync'
 import { Settings } from './pages/Settings'
 
 const BrakeItApp = import.meta.env.DEV
@@ -43,6 +44,7 @@ const nav = [
   { to: '/laps', label: 'Laps', icon: 'timer-outline' },
   { to: '/top-10', label: 'Top 10', icon: 'podium' },
   { to: '/export', label: 'Export', icon: 'download' },
+  { to: '/sync', label: 'Sync', icon: 'open-in-new' },
 ]
 
 export function App() {
@@ -170,6 +172,7 @@ function LapDogApp() {
             <Route path="/laps" element={<Laps />} />
             <Route path="/top-10" element={<Top10 />} />
             <Route path="/export" element={<Export />} />
+            <Route path="/sync" element={<Sync />} />
             <Route path="/settings" element={<Settings backendUnavailable={backendUnavailable} />} />
             <Route path="*" element={<Navigate to={routeTo('/dashboard')} replace />} />
           </Routes>

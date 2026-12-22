@@ -1,3 +1,4 @@
+import { conditions } from '../weather'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -217,6 +218,11 @@ function Detail({ id }: { id: number }) {
         <div style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 3 }}>
           {dateTime(s.startedAt)}
         </div>
+        {s.weather && (
+          <div style={{ marginTop: 8, fontSize: 13, lineHeight: 1.6 }}>
+            <strong>Session weather</strong> · {conditions(s.weather, units === 'imperial', true)}
+          </div>
+        )}
       </div>
 
       {s.sessionType === 'Spectator' && (
@@ -333,6 +339,7 @@ function LapTable({ laps, bestLap, units }: { laps: Lap[]; bestLap: number | nul
             <th className="no-sort num">Inc pts</th>
             <th className="no-sort num">Pos</th>
             <th className="no-sort">Pit</th>
+            <th className="no-sort">Weather at finish</th>
           </tr>
         </thead>
         <tbody>
@@ -356,6 +363,7 @@ function LapTable({ laps, bestLap, units }: { laps: Lap[]; bestLap: number | nul
               <td className="num">{l.incidentsOnLap || '—'}</td>
               <td className="num">{position(l.position)}</td>
               <td>{l.isPitLap ? 'yes' : ''}</td>
+              <td style={{ whiteSpace: 'normal', minWidth: 200 }}>{conditions(l.weather, units === 'imperial')}</td>
             </tr>
           ))}
         </tbody>

@@ -69,6 +69,9 @@ INSERT INTO brake_garage61_queue(queue_key,car_name,track_name,source,queued_at)
 CREATE TRIGGER brake_garage61_queue_insert AFTER INSERT ON sessions BEGIN SELECT 1; END;
 CREATE TRIGGER brake_garage61_queue_update AFTER UPDATE ON sessions BEGIN SELECT 1; END;
 ALTER TABLE brake_garage61_queue DROP COLUMN rerun_requested;
+DROP TABLE sync_checkpoints;
+ALTER TABLE sessions DROP COLUMN weather;
+ALTER TABLE laps DROP COLUMN weather;
 UPDATE schema_version SET version=10;`)
 	if err != nil {
 		t.Fatal(err)

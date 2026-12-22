@@ -689,7 +689,7 @@ func (s *Store) ListLaps(f LapFilter) ([]LapRow, int, error) {
 SELECT l.id, l.uuid, l.session_id, l.lap_number,
        l.lap_time_s, l.delta_to_best_s, l.fuel_used_l, l.fuel_level_end_l,
        l.incidents_on_lap, l.is_pit_lap, l.position, l.class_position,
-       l.recorded_at, l.uploaded_at,
+       l.recorded_at, l.uploaded_at, l.weather,
        s.started_at, COALESCE(s.track_name, ''), COALESCE(s.car_name, ''),
        s.session_type, s.event_context
 FROM laps l JOIN sessions s ON s.id = l.session_id
@@ -709,7 +709,7 @@ ORDER BY s.started_at DESC, l.lap_number DESC` + lim
 			&r.ID, &r.UUID, &r.SessionID, &r.LapNumber,
 			&r.LapTimeS, &r.DeltaToBestS, &r.FuelUsedL, &r.FuelLevelEndL,
 			&r.IncidentsOnLap, &r.IsPitLap, &r.Position, &r.ClassPosition,
-			&r.RecordedAt, &r.UploadedAt,
+			&r.RecordedAt, &r.UploadedAt, &r.Weather,
 			&r.StartedAt, &r.TrackName, &r.CarName, &r.SessionType, &r.EventContext,
 		); err != nil {
 			return nil, 0, fmt.Errorf("store: scan lap row: %w", err)

@@ -90,8 +90,9 @@ type Session struct {
 	// ClassifySourceJSON is the YAML subset the classification was derived from.
 	// It is what makes a wrong rule fixable retroactively, and is omitted from
 	// API responses because it is large and only the reclassify path reads it.
-	ClassifySourceJSON string  `json:"-"`
-	CaptureFile        *string `json:"captureFile"`
+	ClassifySourceJSON string   `json:"-"`
+	Weather            *Weather `json:"weather"`
+	CaptureFile        *string  `json:"captureFile"`
 
 	CreatedAt  string  `json:"createdAt"`
 	UpdatedAt  string  `json:"updatedAt"`
@@ -126,7 +127,7 @@ const sessionColumns = `
 	ai_opponent_count, ai_detection, incident_source,
 	driver_user_id, driver_irating, driver_lic_string,
 	driver_lic_level, driver_lic_sublevel, driver_safety_rating, driver_rating_category,
-	classify_source_json, capture_file,
+	classify_source_json, capture_file, weather,
 	created_at, updated_at, uploaded_at`
 
 // sessionColumnsAliased is sessionColumns with every column qualified by the
@@ -148,7 +149,7 @@ const sessionColumnsAliased = `
 	s.ai_opponent_count, s.ai_detection, s.incident_source,
 	s.driver_user_id, s.driver_irating, s.driver_lic_string,
 	s.driver_lic_level, s.driver_lic_sublevel, s.driver_safety_rating, s.driver_rating_category,
-	s.classify_source_json, s.capture_file,
+	s.classify_source_json, s.capture_file, s.weather,
 	s.created_at, s.updated_at, s.uploaded_at`
 
 // UpsertSession inserts rec, or updates it if a row with the same session_key
@@ -205,12 +206,12 @@ INSERT INTO sessions (
 	ai_opponent_count, ai_detection, incident_source,
 	driver_user_id, driver_irating, driver_lic_string,
 	driver_lic_level, driver_lic_sublevel, driver_safety_rating, driver_rating_category,
-	classify_source_json, capture_file,
+	classify_source_json, capture_file, weather,
 	created_at, updated_at
 ) VALUES (
 	?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
 	?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-	?, ?, ?, ?, ?, ?, ?
+	?, ?, ?, ?, ?, ?, ?, ?
 )
 ON CONFLICT(session_key) DO UPDATE SET
 	subsession_id = excluded.subsession_id,
@@ -256,6 +257,7 @@ ON CONFLICT(session_key) DO UPDATE SET
 	driver_rating_category = excluded.driver_rating_category,
 	classify_source_json = excluded.classify_source_json,
 	capture_file = excluded.capture_file,
+	weather = COALESCE(excluded.weather, sessions.weather),
 	updated_at = excluded.updated_at
 RETURNING id`
 
@@ -273,7 +275,7 @@ RETURNING id`
 		rec.AIOpponentCount, rec.AIDetection, rec.IncidentSource,
 		rec.DriverUserID, rec.DriverIRating, rec.DriverLicString,
 		rec.DriverLicLevel, rec.DriverLicSubLevel, rec.DriverSafetyRating, rec.DriverRatingCategory,
-		rec.ClassifySourceJSON, rec.CaptureFile,
+		rec.ClassifySourceJSON, rec.CaptureFile, rec.Weather,
 		rec.CreatedAt, rec.UpdatedAt,
 	).Scan(&id)
 	if err != nil {
@@ -302,7 +304,7 @@ func scanSession(sc rowScanner) (*Session, error) {
 		&r.AIOpponentCount, &r.AIDetection, &r.IncidentSource,
 		&r.DriverUserID, &r.DriverIRating, &r.DriverLicString,
 		&r.DriverLicLevel, &r.DriverLicSubLevel, &r.DriverSafetyRating, &r.DriverRatingCategory,
-		&r.ClassifySourceJSON, &r.CaptureFile,
+		&r.ClassifySourceJSON, &r.CaptureFile, &r.Weather,
 		&r.CreatedAt, &r.UpdatedAt, &r.UploadedAt,
 	)
 	if err != nil {

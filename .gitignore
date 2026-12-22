@@ -50,3 +50,7 @@ internal/web/dist/*
 # The generated catalog remains local; a clean checkout builds with only the
 # tracked synthetic scenario.
 /internal/store/brake_catalog_data/catalog.json
+
+# Desktop sync credentials from local development runs.
+sync-connection
+.sync-connection-*

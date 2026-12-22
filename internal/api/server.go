@@ -62,6 +62,8 @@ type Server struct {
 	garageToken   *garage61.LocalTokenStore
 	garageState   garageState
 	garageWake    chan struct{}
+	syncMu        sync.Mutex
+	syncPending   pendingSync
 }
 
 // UpdateCoordinator is the updater surface exposed to the local API.
@@ -112,6 +114,13 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /api/facets", s.handleFacets)
 	mux.HandleFunc("GET /api/filter-bounds", s.handleFilterBounds)
 	mux.HandleFunc("GET /api/export", s.handleExport)
+	mux.HandleFunc("GET /api/sync", s.handleSyncStatus)
+	mux.HandleFunc("POST /api/sync", s.protectMutations(s.handleSync))
+	mux.HandleFunc("POST /api/sync/connect", s.protectMutations(s.handleSyncConnect))
+	mux.HandleFunc("GET "+syncCallbackPath, s.handleSyncCallback)
+	mux.HandleFunc("POST /api/sync/disconnect", s.protectMutations(s.handleSyncDisconnect))
+	mux.HandleFunc("POST /api/sync/visibility", s.protectMutations(s.handleSyncVisibility))
+	mux.HandleFunc("POST /api/sync/visibility/check", s.protectMutations(s.handleSyncVisibilityCheck))
 	mux.HandleFunc("/api/settings", s.protectMutations(s.handleSettings))
 	mux.HandleFunc("/api/captures/reindex", s.protectMutations(s.handleCaptureReindex))
 	mux.HandleFunc("GET /api/update", s.handleUpdate)
@@ -223,6 +232,7 @@ func (s *Server) Serve(ln net.Listener, h http.Handler) error {
 	queueCtx, stopQueue := context.WithCancel(context.Background())
 	defer stopQueue()
 	go s.runGarageQueue(queueCtx)
+	go s.runDesktopSync(queueCtx, 5*time.Minute)
 	s.log.Info("serving user interface", "url", "http://"+addr)
 	return srv.Serve(ln)
 }

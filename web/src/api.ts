@@ -1,3 +1,4 @@
+import type { Weather } from './weather'
 /*
  * API client.
  *
@@ -8,6 +9,7 @@
  */
 
 export interface Session {
+  weather?: Weather | null
   id: number
   sessionKey: string
   subsessionId: number
@@ -46,6 +48,7 @@ export interface Session {
 }
 
 export interface Lap {
+  weather?: Weather | null
   id: number
   sessionId: number
   lapNumber: number

@@ -892,6 +892,7 @@ func TestCaptureReindexRunsInBackgroundAndReportsResult(t *testing.T) {
 		t.Errorf("database-only session survived destructive rebuild: %v", err)
 	}
 	firstDriving := rows[0].DrivingSeconds
+	firstUUID := rows[0].UUID
 
 	second := httptest.NewRecorder()
 	h.ServeHTTP(second, jsonRequest(http.MethodPost, "/api/captures/reindex", nil))
@@ -905,6 +906,9 @@ func TestCaptureReindexRunsInBackgroundAndReportsResult(t *testing.T) {
 	rows, total, err = st.ListSessions(store.Filter{Limit: 100})
 	if err != nil || total != 1 || len(rows) != 1 {
 		t.Fatalf("sessions after second rebuild = %d/%d, %v; want one", len(rows), total, err)
+	}
+	if rows[0].UUID != firstUUID || rows[0].Weather == nil || rows[0].Weather.Air == nil {
+		t.Fatal("weather rebuild must retain the synced session identity and restore air temperature")
 	}
 	if rows[0].DrivingSeconds != firstDriving {
 		t.Errorf("driving after second rebuild = %.3f, want unchanged %.3f", rows[0].DrivingSeconds, firstDriving)
