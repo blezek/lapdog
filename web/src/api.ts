@@ -257,6 +257,7 @@ export interface Facets {
   leagues: Facet[]
   sessionTypes: string[]
   eventContexts: string[]
+  weatherModels: string[]
   groupBy: string[]
   breakdownBy: string[]
 }
@@ -432,6 +433,9 @@ export interface Filter {
   to?: string
   sessionType?: string[]
   eventContext?: string[]
+  weather?: string[]
+  sky?: string[]
+  wetness?: string[]
   trackIds?: number[]
   carIds?: number[]
   leagueId?: number
@@ -462,6 +466,9 @@ export function toQuery(f: Filter, extra: Record<string, string> = {}): string {
   if (f.to) q.set('to', f.to)
   if (f.sessionType?.length) q.set('session_type', f.sessionType.join(','))
   if (f.eventContext?.length) q.set('event_context', f.eventContext.join(','))
+  for (const key of ['weather', 'sky', 'wetness'] as const) {
+    if (f[key]?.length) q.set(key, f[key].join(','))
+  }
   if (f.trackIds?.length) q.set('track_id', f.trackIds.join(','))
   if (f.carIds?.length) q.set('car_id', f.carIds.join(','))
   if (f.leagueId != null) q.set('league_id', String(f.leagueId))

@@ -54,6 +54,9 @@ func parseFilterAt(q url.Values, now time.Time) (store.Filter, error) {
 
 	f.SessionType = listParam(q, "session_type")
 	f.EventContext = listParam(q, "event_context")
+	f.WeatherModels = listParam(q, "weather")
+	f.Sky = listParam(q, "sky")
+	f.Wetness = listParam(q, "wetness")
 
 	var err error
 	if f.TrackIDs, err = intListParam(q, "track_id"); err != nil {

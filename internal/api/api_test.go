@@ -1524,3 +1524,26 @@ func TestStatusReportsTheTelemetrySource(t *testing.T) {
 		}
 	}
 }
+
+func TestWeatherFilters(t *testing.T) {
+	h, st, _ := newTestServer(t)
+	for i, model := range []string{"Realistic", "Static"} {
+		rec := &store.Session{SessionKey: model, SessionType: "Practice", EventContext: "Test", StartedAt: "2026-07-02T12:00:00Z", ClassifySourceJSON: "{}", IncidentSource: "yaml",
+			Weather: &store.Weather{Model: model, Sky: &store.Conditions{Mode: i, Peak: 3}, Wetness: &store.Conditions{Mode: i + 1, Peak: 5}}}
+		if _, err := st.UpsertSession(rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var facets struct{ WeatherModels []string }
+	get(t, h, "/api/facets", &facets)
+	if strings.Join(facets.WeatherModels, ",") != "Realistic,Static,unknown" {
+		t.Errorf("models: %v", facets.WeatherModels)
+	}
+	for query, want := range map[string]int{"weather=Static": 1, "sky=0": 1, "wetness=1": 1, "sky=0,1": 2, "weather=Static&sky=0": 0, "weather=Realistic&sky=0&wetness=1": 1, "wetness=5": 0, "weather=unknown": 2, "sky=unknown": 2, "wetness=unknown": 2} {
+		var body struct{ Total int }
+		get(t, h, "/api/sessions?"+query, &body)
+		if body.Total != want {
+			t.Errorf("%s got %d want %d", query, body.Total, want)
+		}
+	}
+}

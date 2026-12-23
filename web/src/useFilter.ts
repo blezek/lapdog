@@ -9,6 +9,7 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { weatherKeys, weatherLabel } from './weather'
 import type { Filter } from './api'
 
 /**
@@ -45,7 +46,7 @@ const SAVED_FILTERS_KEY = 'lapdog.savedFilters.v1'
 
 export const filterParamKeys = new Set([
   'range', 'from', 'to', 'type', 'context', 'track', 'car', 'league',
-  'hf', 'ht', 'dow', 'ai',
+  'hf', 'ht', 'dow', 'ai', ...weatherKeys,
 ])
 
 export interface SavedFilterSet {
@@ -59,7 +60,7 @@ export function clearedFilterParams(): URLSearchParams {
   return new URLSearchParams({ range: CLEAR_RANGE })
 }
 
-const listFilterKeys = new Set(['type', 'context', 'track', 'car', 'dow'])
+const listFilterKeys = new Set(['type', 'context', 'track', 'car', 'dow', ...weatherKeys])
 
 /** filterParams drops page-local state such as an entity selection or table page. */
 export function filterParams(input: URLSearchParams): URLSearchParams {
@@ -115,6 +116,10 @@ export function savedFilterSummary(query: string): string {
   else if (types.length > 1) parts.push(`${types.length} session types`)
   if (contexts.length === 1) parts.push(contexts[0]!)
   else if (contexts.length > 1) parts.push(`${contexts.length} contexts`)
+  for (const key of weatherKeys) {
+    const values = list(key)
+    if (values.length) parts.push(values.map((value) => weatherLabel(key, value)).join(', '))
+  }
   if (tracks.length) parts.push(`${tracks.length} track${tracks.length === 1 ? '' : 's'}`)
   if (cars.length) parts.push(`${cars.length} car${cars.length === 1 ? '' : 's'}`)
   if (params.has('league')) parts.push('League')
@@ -206,6 +211,9 @@ export function useFilter() {
       to: bounds.to,
       sessionType: list('type'),
       eventContext: list('context'),
+      weather: list('weather'),
+      sky: list('sky'),
+      wetness: list('wetness'),
       trackIds: intList('track'),
       carIds: intList('car'),
       leagueId: int('league'),
@@ -293,6 +301,7 @@ export function useFilter() {
     return (
       (state.sessionType?.length ?? 0) > 0 ||
       (state.eventContext?.length ?? 0) > 0 ||
+      weatherKeys.some((key) => state[key]?.length) ||
       (state.trackIds?.length ?? 0) > 0 ||
       (state.carIds?.length ?? 0) > 0 ||
       state.leagueId != null ||

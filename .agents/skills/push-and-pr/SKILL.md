@@ -1,6 +1,6 @@
 ---
 name: push-and-pr
-description: Push the current committed branch to origin and create a GitHub pull request with a generated title and body, falling back to a prefilled compare page when the GitHub CLI cannot create it. Use when the user says "push and PR", invokes $push-and-pr, or asks to publish a branch for review. Accept optional `force` to continue with a dirty tree while never staging or committing its changes.
+description: Push the current committed branch to origin and create a GitHub pull request with a generated title and body, falling back to a prefilled compare page when the GitHub CLI cannot create it. Use when the user says "push and PR", invokes $push-and-pr, or asks to publish a branch for review. Accept an optional boolean (or `force` for true) to continue with a dirty tree while never staging or committing its changes.
 ---
 
 # Push and PR
@@ -11,10 +11,16 @@ Never stage or commit, including in force mode.
 
 ## Interpret force
 
-Without `force`, list a dirty tree and stop with:
+Accept one optional boolean argument. Match the whole token case-insensitively.
+Normalize `true`, `yes`, `on`, `1`, `t`, and `y` to `true`.
+Normalize `false`, `no`, `off`, `0`, `f`, `n`, or an omitted argument to `false`.
+Also accept `force` as an alias for `true` for backward compatibility.
+For unknown or multiple arguments, stop and list the accepted values.
+
+A true value enables force mode. With force mode disabled, list a dirty tree and stop with:
 `Uncommitted changes present — commit first, then re-run.`
 
-With `force`, list what would have stopped the workflow, state that only
+With force mode enabled, list what would have stopped the workflow, state that only
 committed work reaches the PR, and continue. Force never overrides a detached
 HEAD, being on the base branch, a failed push, sensitive content, or another
 condition that makes publication impossible.

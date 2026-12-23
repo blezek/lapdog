@@ -506,6 +506,36 @@ h1 {
   margin-bottom: 7px;
 }
 
+.conditions-panel {
+  width: 380px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.conditions-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.conditions-options fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.conditions-options fieldset:last-child {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+
+.conditions-options legend {
+  padding: 4px 6px;
+  font-weight: 600;
+}
+
 .filter-options {
   max-height: 260px;
   overflow-y: auto;

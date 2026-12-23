@@ -72,3 +72,9 @@ describe('saved filter sets', () => {
     expect(readSavedFilterSets(storage)).toEqual([])
   })
 })
+
+it('preserves weather selections and names the session conditions', () => {
+  const query = 'weather=Realistic&sky=3,0&wetness=1'
+  expect(canonicalFilterQuery(query)).toBe('sky=0%2C3&weather=Realistic&wetness=1')
+  expect(savedFilterSummary(query)).toContain('Realistic · Overcast, Clear · Dry')
+})

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
 import { contextLabel, day, label } from '../format'
+import { weatherKeys, weatherLabel, weatherOptions } from '../weather'
 import { weekdayNames } from '../locale'
 import {
   canonicalFilterQuery,
@@ -56,6 +57,7 @@ export function Filters({
     }
   }, [openMenu])
 
+  const conditionCount = weatherKeys.reduce((sum, key) => sum + (state[key]?.length ?? 0), 0)
   const toggleMenu = (menu: string) => setOpenMenu((current) => current === menu ? null : menu)
 
   return (
@@ -94,6 +96,55 @@ export function Filters({
           open={openMenu === 'context'}
           onToggle={() => toggleMenu('context')}
         />
+
+        <div className={`filter-menu${conditionCount ? ' control-active' : ''}`}>
+          <button
+            type="button"
+            className="control"
+            id="filter-trigger-conditions"
+            data-filter-trigger="conditions"
+            aria-expanded={openMenu === 'conditions'}
+            aria-controls="filter-panel-conditions"
+            onClick={() => toggleMenu('conditions')}
+          >
+            Conditions{conditionCount > 0 && ` (${conditionCount})`}
+          </button>
+          {openMenu === 'conditions' && (
+            <div
+              className="filter-menu-panel conditions-panel"
+              id="filter-panel-conditions"
+              role="group"
+              aria-labelledby="filter-trigger-conditions"
+            >
+              <div className="conditions-options">
+                {weatherKeys.map((key) => (
+                  <fieldset key={key}>
+                    <legend>{{ weather: 'Weather model', sky: 'Sky', wetness: 'Track wetness' }[key]}</legend>
+                    {weatherOptions(key, facets?.weatherModels ?? []).map(({ value, label }) => (
+                      <label key={value} className="filter-option">
+                        <input
+                          type="checkbox"
+                          checked={state[key]?.includes(value) ?? false}
+                          onChange={() => toggleIn(key, value)}
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </fieldset>
+                ))}
+              </div>
+              {conditionCount > 0 && (
+                <button
+                  type="button"
+                  className="filter-menu-clear"
+                  onClick={() => update({ weather: undefined, sky: undefined, wetness: undefined })}
+                >
+                  Clear conditions
+                </button>
+              )}
+            </div>
+          )}
+        </div>
 
         {!hide?.includes('track') && (
           <MultiFilter
@@ -435,6 +486,9 @@ export function describeFilter(state: ReturnType<typeof useFilter>['state']): st
   } else {
     if (state.sessionType?.length) parts.push(state.sessionType.join(', '))
     if (state.eventContext?.length) parts.push(state.eventContext.map(contextLabel).join(', '))
+  }
+  for (const key of weatherKeys) {
+    if (state[key]?.length) parts.push(state[key].map((value) => weatherLabel(key, value)).join(', '))
   }
   if (state.carIds?.length) parts.push(`${state.carIds.length} car${state.carIds.length === 1 ? '' : 's'}`)
   if (state.trackIds?.length) parts.push(`${state.trackIds.length} track${state.trackIds.length === 1 ? '' : 's'}`)
