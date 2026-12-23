@@ -16,6 +16,22 @@ export interface Weather {
 
 const skies = ['Clear', 'Partly cloudy', 'Mostly cloudy', 'Overcast']
 const surface = ['Unknown', 'Dry', 'Mostly dry', 'Very lightly wet', 'Lightly wet', 'Moderately wet', 'Very wet', 'Extremely wet']
+export const weatherKeys = ['weather', 'sky', 'wetness'] as const
+export type WeatherKey = typeof weatherKeys[number]
+
+export function weatherLabel(key: WeatherKey, value: string): string {
+  if (value === 'unknown') return { weather: 'Unknown model', sky: 'Unknown sky', wetness: 'Unknown wetness' }[key]
+  if (key === 'weather') return value
+  return (key === 'sky' ? skies : surface)[Number(value)] ?? value
+}
+
+export function weatherOptions(key: WeatherKey, models: string[]) {
+  const values = key === 'weather' ? models : key === 'sky'
+    ? [...skies.keys()].map(String).concat('unknown')
+    : [...surface.keys()].slice(1).map(String).concat('unknown')
+  return values.map((value) => ({ value, label: weatherLabel(key, value) }))
+}
+
 const compass = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
 
 export function conditions(w?: Weather | null, imperial = false, detail = false) {

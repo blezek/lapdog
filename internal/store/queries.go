@@ -17,8 +17,9 @@ type Filter struct {
 	From string // inclusive RFC3339 lower bound on started_at
 	To   string // inclusive RFC3339 upper bound on started_at
 
-	SessionType  []string
-	EventContext []string
+	SessionType                 []string
+	EventContext                []string
+	WeatherModels, Sky, Wetness []string
 
 	TrackID  *int
 	CarID    *int
@@ -81,6 +82,22 @@ func (f Filter) where() (string, []any) {
 	if len(f.EventContext) > 0 {
 		conds = append(conds, "s.event_context IN ("+placeholders(len(f.EventContext))+")")
 		for _, v := range f.EventContext {
+			args = append(args, v)
+		}
+	}
+	// Match the prevailing session conditions, including on lap and export queries.
+	for _, field := range []struct {
+		path   string
+		values []string
+	}{
+		{"model", f.WeatherModels}, {"sky.mode", f.Sky}, {"wetness.mode", f.Wetness},
+	} {
+		if len(field.values) == 0 {
+			continue
+		}
+		expr := "COALESCE(CAST(json_extract(s.weather, '$." + field.path + "') AS TEXT), 'unknown')"
+		conds = append(conds, expr+" IN ("+placeholders(len(field.values))+")")
+		for _, v := range field.values {
 			args = append(args, v)
 		}
 	}
@@ -733,6 +750,7 @@ type Facets struct {
 	Leagues       []Facet  `json:"leagues"`
 	SessionTypes  []string `json:"sessionTypes"`
 	EventContexts []string `json:"eventContexts"`
+	WeatherModels []string `json:"weatherModels"`
 }
 
 // Facets returns the distinct filterable values present in the database.
@@ -799,6 +817,9 @@ func (s *Store) Facets() (Facets, error) {
 	}
 	if f.EventContexts, err = distinct("event_context"); err != nil {
 		return Facets{}, fmt.Errorf("store: event context facets: %w", err)
+	}
+	if f.WeatherModels, err = distinct("COALESCE(json_extract(weather, '$.model'), 'unknown')"); err != nil {
+		return Facets{}, fmt.Errorf("store: weather model facets: %w", err)
 	}
 	return f, nil
 }
