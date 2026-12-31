@@ -5,6 +5,17 @@ local database. Choose **Open LapDog** from the tray menu to open the interface
 at `http://127.0.0.1:47047`. See the [README](README.md#install) for installation
 and portable downloads.
 
+## Try LapDog before driving
+
+Open **Help** and choose **Explore sample data** to browse fictional sessions,
+or **Start tour** for a guided walkthrough. You can filter the sample history
+and open individual races and laps. **End tour** leaves the sample open.
+**Exit sample** returns to your own dashboard.
+
+The sample runs in memory. It cannot upload or export sessions. Recording
+and automatic sync of your own sessions continue as usual. The first-run
+checklist can be dismissed and reopened from **Help**.
+
 ## Check whether recording is working
 
 Open **Live** after joining iRacing. **Connected** time reflects the active

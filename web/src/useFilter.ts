@@ -1,3 +1,4 @@
+import { preferencePrefix } from './sample'
 /*
  * Filter state, held in the URL.
  *
@@ -42,7 +43,7 @@ export interface FilterState extends Filter {
 
 const DEFAULT_RANGE: RangeId = '90'
 const CLEAR_RANGE: RangeId = 'all'
-const SAVED_FILTERS_KEY = 'lapdog.savedFilters.v1'
+const SAVED_FILTERS_KEY = `${preferencePrefix}.savedFilters.v1`
 
 export const filterParamKeys = new Set([
   'range', 'from', 'to', 'type', 'context', 'track', 'car', 'league',

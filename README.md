@@ -207,6 +207,10 @@ changed summaries, including corrections and weather recovered by reindexing.
 Each accepted batch is checkpointed for that server origin and driver. If a
 later batch fails, the next check resumes with outstanding changes.
 
+**Disconnect** removes the saved connection even if the server is offline.
+If the server does not confirm revocation, the old credential may still
+work there. You can immediately choose another server under **Server origin**.
+
 The server identifies each driver's history with a generation ID. After an
 unban or a fresh server database, disconnect and reconnect with Garage 61.
 The next automatic sync or **Sync now** resends all completed summaries

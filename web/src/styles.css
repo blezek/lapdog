@@ -1663,3 +1663,68 @@ tbody tr.selected td {
   font-size: 12.5px;
   color: var(--text-secondary);
 }
+
+/* Getting started and the optional sample tour */
+.guide-row, .guide-actions, .getting-started li {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+}
+.guide-row > span, .tour-step > div:first-child {
+  flex: 1 1 220px;
+}
+.getting-started, .sample-guide, .guide-tip {
+  margin-bottom: 16px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.getting-started p, .guide-row > span, .guide-actions > span, .getting-started small {
+  color: var(--text-secondary);
+}
+.getting-started ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+  list-style: none;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+.getting-started li { gap: 9px; flex-wrap: nowrap; }
+.getting-started li small { display: block; font-size: 12px; }
+.getting-started li span {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  border: 1px solid var(--baseline);
+  font-size: 12px;
+}
+.getting-started li .done { color: var(--delta-good); border-color: currentColor; }
+.guide-actions .control {
+  background: var(--text-primary);
+  color: var(--surface-1);
+  text-decoration: none;
+}
+.guide-row .ghost-btn { font-size: 12px; padding: 5px 9px; }
+.sample-guide, .guide-tip {
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+}
+.sample-guide {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  border-left-color: var(--series-2);
+}
+.tour-step { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.tour-step p { margin: 2px 0 0; }
+@media (max-height: 600px), (max-width: 740px) {
+  .sample-guide { position: static; }
+}

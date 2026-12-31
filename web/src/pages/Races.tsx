@@ -1,3 +1,4 @@
+import { FirstVisitTip } from '../components/Guide'
 import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -108,6 +109,7 @@ export function Races() {
         Race results, time, incident points, and movement from the first observed position to the finish.
         Start position is the first player position observed after the race began; it may differ from the official grid.
       </p>
+      {total > 0 && <FirstVisitTip path="/races" />}
       <Filters matched={query.data ? `${num(total)} races matched` : undefined} hide={['type']} />
 
       {query.isError ? <ErrorNote error={query.error} /> : query.isLoading ? <Loading /> : (

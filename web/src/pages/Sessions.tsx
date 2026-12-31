@@ -1,3 +1,4 @@
+import { SessionReviewed } from '../components/Guide'
 import { conditions } from '../weather'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -206,6 +207,7 @@ function Detail({ id }: { id: number }) {
 
   return (
     <>
+      <SessionReviewed />
       <div className="card session-heading" data-session-mode={mode ?? undefined} style={{ marginBottom: 14 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
           <strong style={{ fontSize: 15 }}>{sessionTitle(s, mode)}</strong>

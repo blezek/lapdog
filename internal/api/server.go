@@ -55,6 +55,10 @@ type Server struct {
 	cfg ConfigStore
 	log *slog.Logger
 
+	sampleMu  sync.Mutex
+	sample    *store.Store
+	sampleMux *http.ServeMux
+
 	reindexMu     sync.Mutex
 	reindexStatus captureReindexStatus
 	updates       UpdateCoordinator
@@ -93,26 +97,8 @@ func (s *Server) Handler() (http.Handler, error) {
 
 	mux.HandleFunc("GET /api/status", s.handleStatus)
 	mux.HandleFunc("GET /api/live", s.handleLive)
-	mux.HandleFunc("GET /api/totals", s.handleTotals)
-	mux.HandleFunc("GET /api/summary", s.handleSummary)
-	mux.HandleFunc("GET /api/daily", s.handleDaily)
-	mux.HandleFunc("GET /api/breakdown", s.handleBreakdown)
-	mux.HandleFunc("GET /api/entities", s.handleEntities)
-	mux.HandleFunc("GET /api/entity", s.handleEntity)
-	mux.HandleFunc("GET /api/pace", s.handlePace)
-	mux.HandleFunc("GET /api/progression", s.handleProgression)
-	mux.HandleFunc("GET /api/rivals", s.handleRivals)
-	mux.HandleFunc("GET /api/racecraft", s.handleRacecraft)
-	mux.HandleFunc("GET /api/quali-pace", s.handleQualiPace)
-	mux.HandleFunc("GET /api/combos", s.handleCombos)
-	mux.HandleFunc("GET /api/ratings", s.handleRatings)
-	mux.HandleFunc("GET /api/sessions", s.handleSessions)
-	mux.HandleFunc("GET /api/sessions/{id}", s.handleSession)
-	mux.HandleFunc("GET /api/sessions/{id}/laps", s.handleSessionLaps)
-	mux.HandleFunc("GET /api/sessions/{id}/positions", s.handleSessionPositions)
-	mux.HandleFunc("GET /api/laps", s.handleLaps)
-	mux.HandleFunc("GET /api/facets", s.handleFacets)
-	mux.HandleFunc("GET /api/filter-bounds", s.handleFilterBounds)
+	s.historyRoutes(mux, "/api/")
+	mux.HandleFunc("GET /api/sample/", s.serveSample)
 	mux.HandleFunc("GET /api/export", s.handleExport)
 	mux.HandleFunc("GET /api/sync", s.handleSyncStatus)
 	mux.HandleFunc("POST /api/sync", s.protectMutations(s.handleSync))
@@ -157,6 +143,58 @@ func (s *Server) Handler() (http.Handler, error) {
 	}
 	mux.Handle("/", ui)
 	return mux, nil
+}
+
+// Only historical reads are available in the sample view.
+func (s *Server) historyRoutes(mux *http.ServeMux, prefix string) {
+	mux.HandleFunc("GET "+prefix+"totals", s.handleTotals)
+	mux.HandleFunc("GET "+prefix+"summary", s.handleSummary)
+	mux.HandleFunc("GET "+prefix+"daily", s.handleDaily)
+	mux.HandleFunc("GET "+prefix+"breakdown", s.handleBreakdown)
+	mux.HandleFunc("GET "+prefix+"entities", s.handleEntities)
+	mux.HandleFunc("GET "+prefix+"entity", s.handleEntity)
+	mux.HandleFunc("GET "+prefix+"pace", s.handlePace)
+	mux.HandleFunc("GET "+prefix+"progression", s.handleProgression)
+	mux.HandleFunc("GET "+prefix+"rivals", s.handleRivals)
+	mux.HandleFunc("GET "+prefix+"racecraft", s.handleRacecraft)
+	mux.HandleFunc("GET "+prefix+"quali-pace", s.handleQualiPace)
+	mux.HandleFunc("GET "+prefix+"combos", s.handleCombos)
+	mux.HandleFunc("GET "+prefix+"ratings", s.handleRatings)
+	mux.HandleFunc("GET "+prefix+"sessions", s.handleSessions)
+	mux.HandleFunc("GET "+prefix+"sessions/{id}", s.handleSession)
+	mux.HandleFunc("GET "+prefix+"sessions/{id}/laps", s.handleSessionLaps)
+	mux.HandleFunc("GET "+prefix+"sessions/{id}/positions", s.handleSessionPositions)
+	mux.HandleFunc("GET "+prefix+"laps", s.handleLaps)
+	mux.HandleFunc("GET "+prefix+"facets", s.handleFacets)
+	mux.HandleFunc("GET "+prefix+"filter-bounds", s.handleFilterBounds)
+}
+
+func (s *Server) serveSample(w http.ResponseWriter, r *http.Request) {
+	// Serialize access to the single in-memory connection, including setup
+	// and shutdown. Never substitute the recorder if setup fails.
+	s.sampleMu.Lock()
+	defer s.sampleMu.Unlock()
+	if s.sample == nil {
+		st, err := store.OpenSample()
+		if err != nil {
+			s.fail(w, http.StatusInternalServerError, err)
+			return
+		}
+		s.sample = st
+		s.sampleMux = http.NewServeMux()
+		(&Server{st: st}).historyRoutes(s.sampleMux, "/api/sample/")
+	}
+	s.sampleMux.ServeHTTP(w, r)
+}
+
+func (s *Server) closeSample() {
+	s.sampleMu.Lock()
+	defer s.sampleMu.Unlock()
+	if s.sample != nil {
+		s.sample.Close()
+		s.sample = nil
+		s.sampleMux = nil
+	}
 }
 
 // protectMutations prevents a browser on another site from driving LapDog's
@@ -231,6 +269,7 @@ func (s *Server) Serve(ln net.Listener, h http.Handler) error {
 	}
 	queueCtx, stopQueue := context.WithCancel(context.Background())
 	defer stopQueue()
+	defer s.closeSample()
 	go s.runGarageQueue(queueCtx)
 	go s.runDesktopSync(queueCtx, 5*time.Minute)
 	s.log.Info("serving user interface", "url", "http://"+addr)

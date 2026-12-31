@@ -8,12 +8,12 @@ package main
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"os"
 	"strconv"
 	"time"
 
 	"github.com/blezek/lapdog/internal/api"
+	"github.com/blezek/lapdog/internal/applog"
 	"github.com/blezek/lapdog/internal/collector"
 	"github.com/blezek/lapdog/internal/config"
 	"github.com/blezek/lapdog/internal/reindex"
@@ -279,7 +279,7 @@ func serve(dbPath string, port int) error {
 		return err
 	}
 
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	log := applog.Console()
 	srv := api.New(st, idleStatus{}, cfgStore, log)
 
 	if err := summaryOf(st); err != nil {
