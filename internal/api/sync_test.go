@@ -73,7 +73,7 @@ func TestSyncSendsOnlyCompletedSessionsForVerifiedDriver(t *testing.T) {
 					t.Error("Next sync must rotate the saved successor")
 				}
 			}
-			fmt.Fprintf(w, `{"driver":{"id":"12345","name":"Verified Driver"},"access":"access-token","public":%t}`, public)
+			fmt.Fprintf(w, `{"driver":{"id":"12345","name":"Verified Driver"},"access":"access-token","public":%t,"hasDiscrepancies":%t}`, public, accessCalls == 2)
 		case "/api/sync/results":
 			uploadCalls++
 			if r.Header.Get("Authorization") != "Bearer access-token" {
@@ -156,6 +156,9 @@ func TestSyncSendsOnlyCompletedSessionsForVerifiedDriver(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := call("POST", "/api/sync", "{}", 200)
+	if got := call("GET", "/api/sync", "", 200); !strings.Contains(got.Body.String(), `"hasDiscrepancies":true`) {
+		t.Errorf("unexpected discrepancy status: %s", got.Body)
+	}
 	var successful syncOutcome
 	if err := json.Unmarshal(first.Body.Bytes(), &successful); err != nil || successful.Synced != 1 || successful.LastSyncedAt == nil {
 		t.Fatalf("first successful upload missing checkpoint: %s", first.Body)
@@ -178,6 +181,9 @@ func TestSyncSendsOnlyCompletedSessionsForVerifiedDriver(t *testing.T) {
 		t.Fatal(err)
 	}
 	call("POST", "/api/sync", "{}", 200)
+	if got := call("GET", "/api/sync", "", 200); !strings.Contains(got.Body.String(), `"hasDiscrepancies":false`) {
+		t.Errorf("unexpected discrepancy status: %s", got.Body)
+	}
 	if accessCalls != 3 || uploadCalls != 2 {
 		t.Fatalf("changed record was not synced: refreshes %d, uploads %d", accessCalls, uploadCalls)
 	}
@@ -473,4 +479,33 @@ func TestSyncAfterDriverHistoryReset(t *testing.T) {
 	add("four")
 	sync(4)
 	sync(0)
+}
+
+func TestDisconnectWithoutRemoteRevocation(t *testing.T) {
+	for _, mode := range []string{"offline", "rejected"} {
+		t.Run(mode, func(t *testing.T) {
+			_, st, _ := newTestServer(t)
+			srv := New(st, fakeStatus{}, nil, slog.Default())
+			remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusUnauthorized)
+			}))
+			defer remote.Close()
+			if mode == "offline" {
+				remote.Close()
+			}
+			if err := srv.saveSync(syncConnection{Origin: remote.URL, Driver: syncDriver{ID: "42"}, Refresh: "token"}); err != nil {
+				t.Fatal(err)
+			}
+			w := httptest.NewRecorder()
+			srv.handleSyncDisconnect(w, httptest.NewRequest("POST", "/api/sync/disconnect", nil))
+			if w.Code != 200 || !strings.Contains(w.Body.String(), `"revoked":false`) {
+				t.Errorf("expected local disconnect warning, got %d %s", w.Code, w.Body)
+			}
+			w = httptest.NewRecorder()
+			srv.handleSyncStatus(w, httptest.NewRequest("GET", "/api/sync", nil))
+			if strings.TrimSpace(w.Body.String()) != `{"origin":"`+defaultSyncOrigin+`"}` {
+				t.Errorf("expected disconnected status, got %s", w.Body)
+			}
+		})
+	}
 }

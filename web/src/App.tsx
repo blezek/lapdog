@@ -3,6 +3,8 @@ import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, type Status } from './api'
+import { HistoryGuide, SampleGuide, GettingStarted } from './components/Guide'
+import { isSample } from './sample'
 import { applyTheme } from './theme'
 import { Icon } from './components/ui'
 import { Brand } from './components/Brand'
@@ -23,7 +25,7 @@ import { Export } from './pages/Export'
 import { Sync } from './pages/Sync'
 import { Settings } from './pages/Settings'
 
-const BrakeItApp = import.meta.env.DEV
+const BrakeItApp = import.meta.env.DEV && !isSample
   ? lazy(() => import('./brake-it/BrakeItApp').then(({ BrakeItApp }) => ({ default: BrakeItApp })))
   : null
 
@@ -34,8 +36,7 @@ const BrakeItApp = import.meta.env.DEV
  * are about the past, and the answer to "is it working" is the one worth reaching
  * without reading the list.
  */
-const nav = [
-  { to: '/live', label: 'Live', icon: 'steering' },
+const historyNav = [
   { to: '/dashboard', label: 'Dashboard', icon: 'speedometer' },
   { to: '/cars', label: 'Cars', icon: 'car-sports' },
   { to: '/tracks', label: 'Tracks', icon: 'road-variant' },
@@ -43,6 +44,10 @@ const nav = [
   { to: '/races', label: 'Races', icon: 'trophy' },
   { to: '/laps', label: 'Laps', icon: 'timer-outline' },
   { to: '/top-10', label: 'Top 10', icon: 'podium' },
+]
+const nav = isSample ? historyNav : [
+  { to: '/live', label: 'Live', icon: 'steering' },
+  ...historyNav,
   { to: '/export', label: 'Export', icon: 'download' },
   { to: '/sync', label: 'Sync', icon: 'open-in-new' },
 ]
@@ -73,6 +78,7 @@ function LapDogApp() {
   const status = useQuery({
     queryKey: ['status'],
     queryFn: api.status,
+    enabled: !isSample,
     refetchInterval: (query) => query.state.status === 'error' ? 5000 : 2000,
     retry: false,
     networkMode: 'always',
@@ -89,6 +95,7 @@ function LapDogApp() {
   const update = useQuery({
     queryKey: ['update'],
     queryFn: api.update,
+    enabled: !isSample,
     refetchInterval: 2000,
     retry: false,
   })
@@ -110,7 +117,7 @@ function LapDogApp() {
     }
   }, [location.search, update.data?.promptEligible, update.data?.availableRelease?.version])
 
-  const showSplash = !minimumSplashElapsed || (config.isPending && status.isPending && !backendUnavailable)
+  const showSplash = !isSample && (!minimumSplashElapsed || (config.isPending && status.isPending && !backendUnavailable))
 
   return (
     <>
@@ -142,14 +149,20 @@ function LapDogApp() {
               {buildIdentity(update.data.currentVersion, null).version}
             </div>
           )}
-          <NavLink
-            to={routeTo('/settings')}
-            className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
-          >
-            <Icon name="cog" />
-            Settings
-          </NavLink>
-
+          {isSample ? (
+            <a className="nav-item" href="/dashboard"><Icon name="steering" /> Exit sample</a>
+          ) : <>
+            <NavLink className="nav-item" to="/help">
+              <Icon name="information-outline" /> Help
+            </NavLink>
+            <NavLink
+              to={routeTo('/settings')}
+              className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
+            >
+              <Icon name="cog" />
+              Settings
+            </NavLink>
+          </>}
           {!backendUnavailable && status.data && <ConnectionStatus status={status.data} />}
         </nav>
 
@@ -161,19 +174,25 @@ function LapDogApp() {
               onRetry={() => void status.refetch()}
             />
           )}
+          {isSample && <SampleGuide />}
           <Routes>
             <Route path="/" element={<Navigate to={routeTo('/dashboard')} replace />} />
-            <Route path="/live" element={<Live backendUnavailable={backendUnavailable} />} />
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/cars" element={<EntityPage dimension="car" />} />
-            <Route path="/tracks" element={<EntityPage dimension="track" />} />
-            <Route path="/sessions" element={<Sessions />} />
-            <Route path="/races" element={<Races />} />
-            <Route path="/laps" element={<Laps />} />
-            <Route path="/top-10" element={<Top10 />} />
-            <Route path="/export" element={<Export />} />
-            <Route path="/sync" element={<Sync />} />
-            <Route path="/settings" element={<Settings backendUnavailable={backendUnavailable} />} />
+            <Route element={<HistoryGuide />}>
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/cars" element={<EntityPage dimension="car" />} />
+              <Route path="/tracks" element={<EntityPage dimension="track" />} />
+              <Route path="/sessions" element={<Sessions />} />
+              <Route path="/races" element={<Races />} />
+              <Route path="/laps" element={<Laps />} />
+              <Route path="/top-10" element={<Top10 />} />
+            </Route>
+            {!isSample && <>
+              <Route path="/help" element={<GettingStarted />} />
+              <Route path="/live" element={<Live backendUnavailable={backendUnavailable} />} />
+              <Route path="/export" element={<Export />} />
+              <Route path="/sync" element={<Sync />} />
+              <Route path="/settings" element={<Settings backendUnavailable={backendUnavailable} />} />
+            </>}
             <Route path="*" element={<Navigate to={routeTo('/dashboard')} replace />} />
           </Routes>
         </main>

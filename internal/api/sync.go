@@ -37,13 +37,14 @@ type syncDriver struct {
 }
 
 type syncConnection struct {
-	Origin       string     `json:"origin"`
-	Driver       syncDriver `json:"driver"`
-	Refresh      string     `json:"refresh"`
-	Generation   string     `json:"generation,omitempty"`
-	Next         string     `json:"next,omitempty"`
-	Public       bool       `json:"public"`
-	LastSyncedAt *time.Time `json:"lastSyncedAt,omitempty"`
+	HasDiscrepancies *bool      `json:"hasDiscrepancies,omitempty"`
+	Origin           string     `json:"origin"`
+	Driver           syncDriver `json:"driver"`
+	Refresh          string     `json:"refresh"`
+	Generation       string     `json:"generation,omitempty"`
+	Next             string     `json:"next,omitempty"`
+	Public           bool       `json:"public"`
+	LastSyncedAt     *time.Time `json:"lastSyncedAt,omitempty"`
 }
 
 var syncHTTP = &http.Client{
@@ -137,7 +138,8 @@ func (s *Server) handleSyncStatus(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, 500, errors.New("Could not read the saved sync connection"))
 	default:
 		s.writeJSON(w, syncStatus{
-			Origin: connection.Origin, Driver: connection.Driver, Public: connection.Public,
+			HasDiscrepancies: connection.HasDiscrepancies,
+			Origin:           connection.Origin, Driver: connection.Driver, Public: connection.Public,
 			LastSyncedAt: connection.LastSyncedAt, Paused: s.simulatorConnected(),
 		})
 	}
@@ -216,11 +218,12 @@ func (driver syncDriver) number() int {
 }
 
 type syncStatus struct {
-	Origin       string     `json:"origin"`
-	Driver       syncDriver `json:"driver"`
-	Public       bool       `json:"public"`
-	LastSyncedAt *time.Time `json:"lastSyncedAt,omitempty"`
-	Paused       bool       `json:"paused"`
+	HasDiscrepancies *bool      `json:"hasDiscrepancies,omitempty"`
+	Origin           string     `json:"origin"`
+	Driver           syncDriver `json:"driver"`
+	Public           bool       `json:"public"`
+	LastSyncedAt     *time.Time `json:"lastSyncedAt,omitempty"`
+	Paused           bool       `json:"paused"`
 }
 
 type syncOutcome struct {
@@ -255,10 +258,11 @@ func (s *Server) renewSync(ctx context.Context, connection syncConnection) (sync
 		}
 	}
 	var refreshed struct {
-		Access     string
-		Driver     syncDriver
-		Public     bool
-		Generation string
+		HasDiscrepancies *bool
+		Access           string
+		Driver           syncDriver
+		Public           bool
+		Generation       string
 	}
 	status, err := callSync(ctx, connection.Origin, "/api/sync/refresh", "",
 		map[string]string{"refresh": connection.Refresh, "next": connection.Next}, &refreshed)
@@ -271,6 +275,7 @@ func (s *Server) renewSync(ctx context.Context, connection syncConnection) (sync
 	if refreshed.Driver.ID != connection.Driver.ID || refreshed.Driver.number() == 0 || len(refreshed.Driver.Name) > 256 {
 		return syncConnection{}, "", &syncFailure{502, "LapDog Server returned a different driver. Disconnect and reconnect."}
 	}
+	connection.HasDiscrepancies = refreshed.HasDiscrepancies
 	connection.Refresh, connection.Next, connection.Driver, connection.Public = connection.Next, "", refreshed.Driver, refreshed.Public
 	if refreshed.Generation != "" && refreshed.Generation != connection.Generation {
 		connection.Generation = refreshed.Generation
@@ -519,16 +524,19 @@ func (s *Server) handleSyncDisconnect(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, 500, errors.New("Could not read the saved sync connection"))
 		return
 	}
-	status, err := callSync(r.Context(), connection.Origin, "/api/sync/disconnect", "",
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	status, err := callSync(ctx, connection.Origin, "/api/sync/disconnect", "",
 		map[string]string{"refresh": connection.Refresh, "next": connection.Next}, nil)
-	if err != nil || status != http.StatusNoContent {
-		s.fail(w, 502, errors.New("Could not revoke the connection on LapDog Server. Try again."))
-		return
-	}
+	revoked := err == nil && status == http.StatusNoContent
 	if err := deleteSyncCredential(s.syncCredentialPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
-		s.fail(w, 500, errors.New("The connection was revoked, but LapDog could not remove the saved credential"))
+		s.fail(w, 500, errors.New("LapDog could not remove the saved credential"))
 		return
 	}
 	s.syncPending = pendingSync{}
+	if !revoked {
+		s.writeJSON(w, map[string]bool{"revoked": false})
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }

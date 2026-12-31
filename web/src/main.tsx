@@ -1,3 +1,4 @@
+import { isSample } from './sample'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
@@ -15,7 +16,7 @@ if (!host) throw new Error('no #root element in the document')
 createRoot(host).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      <BrowserRouter basename={isSample ? '/sample' : '/'}>
         <App />
       </BrowserRouter>
     </QueryClientProvider>

@@ -196,6 +196,7 @@ func newTestServer(t *testing.T) (http.Handler, *store.Store, *fakeConfig) {
 		SessionLabel: "Public Practice", TrackName: "Watkins Glen International",
 	}, frame: stationaryCarFrame()}
 	srv := New(st, sp, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	t.Cleanup(srv.closeSample)
 	h, err := srv.Handler()
 	if err != nil {
 		t.Fatal(err)

@@ -1,4 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
+import { isSample } from './sample'
 
 /** Historical views refresh while mounted so an active session appears without a reload. */
 export const pageRefreshMs = 5_000
@@ -9,7 +10,7 @@ export function createQueryClient(): QueryClient {
       queries: {
         // Every mounted page reads a loopback API, so periodic refresh is cheap.
         // Live telemetry and connection status specify their own faster intervals.
-        refetchInterval: pageRefreshMs,
+        refetchInterval: isSample ? false : pageRefreshMs,
         // Keep historical views current while iRacing owns focus. Otherwise the
         // browser pauses the interval for the exact period the user is racing.
         refetchIntervalInBackground: true,

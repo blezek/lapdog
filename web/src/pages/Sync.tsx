@@ -6,6 +6,7 @@ import { Card, ErrorNote } from '../components/ui'
 interface Connection {
   origin: string
   driver?: { id: string; name: string }
+  hasDiscrepancies?: boolean
   public?: boolean
   lastSyncedAt?: string
   paused?: boolean
@@ -31,6 +32,14 @@ async function request<T>(path: string, body?: object): Promise<T> {
   return response.status === 204 ? undefined as T : await response.json() as T
 }
 
+export function useSyncConnection() {
+  return useQuery({
+    queryKey: ['sync-connection'],
+    queryFn: () => request<Connection>('/api/sync'),
+    refetchInterval: 15_000,
+  })
+}
+
 export function Sync() {
   const client = useQueryClient()
   const [editedOrigin, setEditedOrigin] = useState<string>()
@@ -38,15 +47,12 @@ export function Sync() {
   const [callbackFailed, setCallbackFailed] = useState(
     () => new URLSearchParams(window.location.search).get('connection') === 'failed',
   )
-  const connection = useQuery({
-    queryKey: ['sync-connection'],
-    queryFn: () => request<Connection>('/api/sync'),
-    refetchInterval: 15_000,
-  })
+  const connection = useSyncConnection()
   const visibilityStatus = useQuery({
     queryKey: ['sync-visibility-status', connection.data?.origin, connection.data?.driver?.id],
     enabled: Boolean(connection.data?.driver) && !connection.data?.paused,
     staleTime: 60_000,
+    refetchInterval: 60_000,
     retry: false,
     queryFn: async () => {
       const status = await request<{ public: boolean }>('/api/sync/visibility/check', {})
@@ -66,6 +72,7 @@ export function Sync() {
   const upload = useMutation({
     mutationFn: (force: boolean) => request<SyncOutcome>('/api/sync', { force }),
     onSuccess: ({ public: publicStats, lastSyncedAt, paused }) => {
+      void client.invalidateQueries({ queryKey: ['sync-connection'] })
       client.setQueryData<Connection>(['sync-connection'], (current) =>
         current ? { ...current, public: publicStats, lastSyncedAt, paused } : current)
     },
@@ -75,9 +82,9 @@ export function Sync() {
     onSuccess: updateVisibility,
   })
   const disconnect = useMutation({
-    mutationFn: () => request<void>('/api/sync/disconnect', {}),
+    mutationFn: () => request<{ revoked: boolean } | undefined>('/api/sync/disconnect', {}),
     onSuccess: async () => {
-      setEditedOrigin(connection.data?.origin)
+      setEditedOrigin(undefined)
       upload.reset()
       visibility.reset()
       await client.invalidateQueries({ queryKey: ['sync-connection'] })
@@ -140,6 +147,10 @@ export function Sync() {
                 ? <time dateTime={connection.data.lastSyncedAt}>{new Date(connection.data.lastSyncedAt).toLocaleString()}</time>
                 : '— no results uploaded yet'}
             </p>
+            {connection.data.hasDiscrepancies && <p role="status" className="stat-note">
+              Some of your sessions have discrepancies. An administrator will review them.
+              Until then, server totals may differ from your desktop totals.
+            </p>}
             {connection.data.paused && <p role="status">Sync paused while iRacing is connected.</p>}
             {visibilityOption}
             <button type="button" className="control" disabled={pending || connection.data.paused} onClick={() => upload.mutate(false)}>
@@ -155,6 +166,9 @@ export function Sync() {
         )}
         {connection.data && !connection.data.driver && (
           <form onSubmit={start}>
+            {disconnect.data?.revoked === false && (
+              <p role="status">Disconnected on this device. The previous server may still accept the old credential.</p>
+            )}
             <label className="setting">
               <span className="setting-label">Server origin</span>
               <input type="url" required maxLength={512} value={origin} disabled={pending}

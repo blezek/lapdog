@@ -2,11 +2,15 @@
 package applog
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
+
+	charmlog "charm.land/log/v2"
 )
 
 // maxLogBytes is the size at which the log is rotated to a .1 file.
@@ -51,12 +55,35 @@ func Open(path string) (*slog.Logger, io.Closer, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("applog: open %s: %w", path, err)
 	}
-	h := slog.NewTextHandler(io.MultiWriter(f, os.Stderr), &slog.HandlerOptions{
-		// The shared LevelVar, so a settings change applies to loggers already handed
-		// out rather than only to ones created afterwards.
-		Level: Level,
+	file := charmlog.NewWithOptions(f, charmlog.Options{
+		Level: charmlog.DebugLevel, ReportTimestamp: true, TimeFormat: time.RFC3339Nano,
+		Formatter: charmlog.LogfmtFormatter,
 	})
-	return slog.New(h), f, nil
+	return slog.New(runtimeLevel{slog.NewMultiHandler(file, console(charmlog.DebugLevel))}), f, nil
+}
+
+func console(level charmlog.Level) slog.Handler {
+	return charmlog.NewWithOptions(os.Stderr, charmlog.Options{
+		Level: level, ReportTimestamp: true, TimeFormat: time.RFC3339Nano,
+	})
+}
+
+// Console returns the CLI logger, independent of the tray's debug setting.
+func Console() *slog.Logger { return slog.New(console(charmlog.InfoLevel)) }
+
+// Keep the live debug setting shared across both outputs and derived loggers.
+type runtimeLevel struct{ slog.Handler }
+
+func (h runtimeLevel) Enabled(ctx context.Context, level slog.Level) bool {
+	return level >= Level.Level() && h.Handler.Enabled(ctx, level)
+}
+
+func (h runtimeLevel) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return runtimeLevel{h.Handler.WithAttrs(attrs)}
+}
+
+func (h runtimeLevel) WithGroup(name string) slog.Handler {
+	return runtimeLevel{h.Handler.WithGroup(name)}
 }
 
 // rotateIfLarge moves an oversized log aside, keeping one generation.

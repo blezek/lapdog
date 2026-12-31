@@ -1,3 +1,4 @@
+import { historyRoot } from './sample'
 import type { Weather } from './weather'
 /*
  * API client.
@@ -530,51 +531,51 @@ async function mutate<T>(path: string, body: unknown): Promise<T> {
 export const api = {
   status: () => get<Status>('/api/status', AbortSignal.timeout(3000)),
   live: () => get<LiveResponse>('/api/live'),
-  facets: () => get<Facets>('/api/facets'),
-  filterBounds: (f: Filter) => get<FilterBounds>(`/api/filter-bounds?${toQuery(f)}`),
+  facets: () => get<Facets>(`${historyRoot}/facets`),
+  filterBounds: (f: Filter) => get<FilterBounds>(`${historyRoot}/filter-bounds?${toQuery(f)}`),
 
-  totals: (f: Filter) => get<Totals>(`/api/totals?${toQuery(f)}`),
+  totals: (f: Filter) => get<Totals>(`${historyRoot}/totals?${toQuery(f)}`),
   summary: (f: Filter, groupBy: string) =>
-    get<SummaryRow[]>(`/api/summary?${toQuery(f, { group_by: groupBy })}`),
-  daily: (f: Filter) => get<DailyRow[]>(`/api/daily?${toQuery(f)}`),
+    get<SummaryRow[]>(`${historyRoot}/summary?${toQuery(f, { group_by: groupBy })}`),
+  daily: (f: Filter) => get<DailyRow[]>(`${historyRoot}/daily?${toQuery(f)}`),
   breakdown: (f: Filter, by: string) =>
-    get<BreakdownRow[]>(`/api/breakdown?${toQuery(f, { by })}`),
+    get<BreakdownRow[]>(`${historyRoot}/breakdown?${toQuery(f, { by })}`),
 
   entities: (f: Filter, by: string) =>
-    get<EntityRow[]>(`/api/entities?${toQuery(f, { by })}`),
+    get<EntityRow[]>(`${historyRoot}/entities?${toQuery(f, { by })}`),
   entity: (f: Filter, by: string, id: number) =>
-    get<EntityStats>(`/api/entity?${toQuery(f, { by, id: String(id) })}`),
+    get<EntityStats>(`${historyRoot}/entity?${toQuery(f, { by, id: String(id) })}`),
   pace: (f: Filter, by: string, id: number) =>
-    get<PaceRow[]>(`/api/pace?${toQuery(f, { by, id: String(id) })}`),
+    get<PaceRow[]>(`${historyRoot}/pace?${toQuery(f, { by, id: String(id) })}`),
   progression: (f: Filter, by: string, id: number, other: number) =>
     get<ProgressionRow[]>(
-      `/api/progression?${toQuery(f, { by, id: String(id), other: String(other) })}`,
+      `${historyRoot}/progression?${toQuery(f, { by, id: String(id), other: String(other) })}`,
     ),
-  rivals: (f: Filter) => get<RivalRow[]>(`/api/rivals?${toQuery(f)}`),
+  rivals: (f: Filter) => get<RivalRow[]>(`${historyRoot}/rivals?${toQuery(f)}`),
   racecraft: (f: Filter, by: string, id: number) =>
-    get<Racecraft>(`/api/racecraft?${toQuery(f, { by, id: String(id) })}`),
+    get<Racecraft>(`${historyRoot}/racecraft?${toQuery(f, { by, id: String(id) })}`),
   qualiPace: (f: Filter, by: string, id: number) =>
-    get<QualiPace>(`/api/quali-pace?${toQuery(f, { by, id: String(id) })}`),
+    get<QualiPace>(`${historyRoot}/quali-pace?${toQuery(f, { by, id: String(id) })}`),
   // The heatmap's row cap is sent as `top`, not `limit`: Filter already has its
   // own `limit` (pagination, e.g. api.sessions), and toQuery's extra params
   // overwrite the filter's own via URLSearchParams.set — a Filter carrying a
   // `limit` would silently clobber this one under the same key.
   combos: (f: Filter, top = 10) =>
-    get<ComboCell[]>(`/api/combos?${toQuery(f, { top: String(top) })}`),
+    get<ComboCell[]>(`${historyRoot}/combos?${toQuery(f, { top: String(top) })}`),
 
-  ratings: (f: Filter) => get<Ratings>(`/api/ratings?${toQuery(f)}`),
+  ratings: (f: Filter) => get<Ratings>(`${historyRoot}/ratings?${toQuery(f)}`),
 
   sessions: (f: Filter, includeEventSessions = false) => get<ListResponse<Session> & {
     eventSessions?: Record<number, RaceEventSessions>
-  }>(`/api/sessions?${toQuery(f, includeEventSessions ? { include_event_sessions: 'true' } : {})}`),
-  session: (id: number) => get<Session>(`/api/sessions/${id}`),
-  sessionLaps: (id: number) => get<Lap[]>(`/api/sessions/${id}/laps`),
-  sessionPositions: (id: number) => get<PositionEvent[]>(`/api/sessions/${id}/positions`),
+  }>(`${historyRoot}/sessions?${toQuery(f, includeEventSessions ? { include_event_sessions: 'true' } : {})}`),
+  session: (id: number) => get<Session>(`${historyRoot}/sessions/${id}`),
+  sessionLaps: (id: number) => get<Lap[]>(`${historyRoot}/sessions/${id}/laps`),
+  sessionPositions: (id: number) => get<PositionEvent[]>(`${historyRoot}/sessions/${id}/positions`),
 
   laps: (f: LapFilter) => {
     const { cleanLaps, ...base } = f
     return get<ListResponse<LapRow>>(
-      `/api/laps?${toQuery(base, cleanLaps ? { clean_laps: 'true' } : {})}`,
+      `${historyRoot}/laps?${toQuery(base, cleanLaps ? { clean_laps: 'true' } : {})}`,
     )
   },
 
